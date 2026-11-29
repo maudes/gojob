@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { HealthRecord, Profile } from "@/lib/schemas";
 import { ResumeReview, type Accepted } from "./ResumeReview";
-import { api, AuditBox, Btn, Chips, HealthGate, Quote, RetryButton, Reviewers, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, Chips, HealthGate, Quote, RetryButton, Reviewers, send, SideTabs, useApp, Working } from "./ui";
 
 const MODES = [["remote", "Remote"], ["onsite", "On-site"], ["hybrid", "Hybrid"]] as const;
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -27,6 +27,7 @@ export function ProfileTab() {
   const [draft, setDraft] = useState<Profile>(state.profile);
   const [uploaded, setUploaded] = useState(false);
   const [showText, setShowText] = useState(false);
+  const [view, setView] = useState<"setup" | "health">("setup");
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (p: Partial<Profile>) => setDraft((d) => ({ ...d, ...p }));
   const same = (p: Profile) => JSON.stringify({ ...p, savedAt: null, sheetUrl: "" });
@@ -66,6 +67,7 @@ export function ProfileTab() {
     run("health", async () => {
       const r = await send<{ health: HealthRecord }>("POST", "/api/run", { kind: "health", lang });
       patch({ health: r.health });
+      setView("health");
     });
 
   const applyChanges = (accepted: Accepted[], rejected: string[]) =>
@@ -79,8 +81,8 @@ export function ProfileTab() {
   const roleHint = draft.roles.length === 2 ? t("The agent checks whether these two roles conflict when you run the health check.") : "";
   const out = health?.check.output;
 
-  return (
-    <div className="plain">
+  const setup = (
+    <>
       <div className="card">
         <h2>{t("Set up your profile")}</h2>
         <div className="g2">
@@ -184,8 +186,15 @@ export function ProfileTab() {
         </div>
         <Working busyKey="health" />
       </div>
+    </>
+  );
 
-      {health && out && (
+  const report = !(health && out) ? (
+    <div className="card">
+      <h2>{t("Health check: positioning")}</h2>
+      <p className="sub">{t("No health check yet. Save your profile, then run the health check from the profile tab.")}</p>
+    </div>
+  ) : (
         <div className="card">
           <div className="row">
             <h2 className="grow">{t("Health check: positioning")}</h2>
@@ -223,7 +232,14 @@ export function ProfileTab() {
           </div>
           <AuditBox r={health.check} title="Review of the assessment and resume changes" />
         </div>
-      )}
-    </div>
+  );
+
+  return (
+    <SideTabs
+      value={view}
+      onChange={setView}
+      items={[{ id: "setup", label: t("Set up your profile") }, { id: "health", label: t("Health check: positioning") }]}
+      panes={{ setup, health: report }}
+    />
   );
 }

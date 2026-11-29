@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { COMPANY_STATUSES, WISH_DECISIONS, type LinkStatus, type ScoutData, type ScoutJob, type ScoutSettings, type WatchCompany, type WishJob } from "@/lib/schemas";
 import { PeopleList } from "./People";
-import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, send, SideTabs, useApp, Working } from "./ui";
 
-type View = "scan" | "wish" | "companies";
+type View = "scan" | "direction" | "market" | "jobs" | "recommended" | "wish" | "companies";
 type Res = { scout: ScoutData };
 
 const VISA = { offered: ["Sponsorship stated", "good"], not_mentioned: ["Visa not mentioned", "warn"], needs_confirmation: ["Visa needs confirmation", "warn"] } as const;
@@ -13,27 +13,6 @@ const HEAT = { warming: ["Warming", "good"], steady: ["Steady", ""], cooling: ["
 const LINK: Record<LinkStatus, [string, string]> = { verified: ["Link opened and read", "good"], unverified: ["Could not read the page. Open it to check", "warn"], sample: ["Sample", "warn"] };
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 const isLink = (u: string) => /^https?:\/\//.test(u);
-
-export function ScoutTab() {
-  const { state, t } = useApp();
-  const [view, setView] = useState<View>("scan");
-  const { wishlist, companies } = state.scout;
-  const fresh = companies.reduce((n, c) => n + c.openings.filter((o) => o.isNew).length, 0);
-
-  return (
-    <div className="plain">
-      {!state.profile.savedAt && <p className="note">{t("Save your profile first. The search is based on it.")}</p>}
-      <div className="pills" role="tablist" style={{ justifySelf: "start" }}>
-        <button role="tab" aria-selected={view === "scan"} onClick={() => setView("scan")}>{t("Headhunter scan")}</button>
-        <button role="tab" aria-selected={view === "wish"} onClick={() => setView("wish")}>{t("Wish list")} ({wishlist.length})</button>
-        <button role="tab" aria-selected={view === "companies"} onClick={() => setView("companies")}>{t("Target companies")} ({companies.length}){fresh > 0 && <> · {fresh} {t("new")}</>}</button>
-      </div>
-      <div className="plain" hidden={view !== "scan"}><Scan /></div>
-      <div className="plain" hidden={view !== "wish"}><WishList /></div>
-      <div className="plain" hidden={view !== "companies"}><Companies /></div>
-    </div>
-  );
-}
 
 /* ---------- Headhunter scan ---------- */
 
@@ -47,8 +26,9 @@ function useScout() {
   return { ...app, scout: app.state.scout, post, apply };
 }
 
-function Scan() {
+export function ScoutTab() {
   const { state, scout, t, toast, post } = useScout();
+  const [view, setView] = useState<View>("scan");
   const p = state.profile;
   const [settings, setSettings] = useState<ScoutSettings>(scout.settings ?? { regions: p.regions.length ? p.regions : ["Global remote"], languages: ["English"], notes: "" });
   const report = scout.report;
@@ -65,8 +45,16 @@ function Scan() {
     if (await post("save", { kind: "saveCompany", company: { company, ...extra } })) toast(t("Added to target companies."));
   };
 
-  return (
+  const none = (title: string) => (
+    <div className="card">
+      <h2>{t(title)}</h2>
+      <p className="sub">{t("Run today's scan first. The results appear here.")}</p>
+    </div>
+  );
+
+  const scanPane = (
     <>
+      {!state.profile.savedAt && <p className="note">{t("Save your profile first. The search is based on it.")}</p>}
       <div className="card">
         <h2>{t("Your headhunter")}</h2>
         <p className="sub">
@@ -91,10 +79,10 @@ function Scan() {
         <p className="sub">{t("The scan runs when you press the button; the app does not run in the background. A scan takes several minutes.")}</p>
         <Working busyKey="scout" />
       </div>
+    </>
+  );
 
-      {report && o && (
-        <div className="plain">
-          {o.direction?.length > 0 && (
+  const directionPane = !(report && o) || !(o.direction?.length > 0) ? none("What this search is based on") : (
             <div className="card">
               <h2>{t("What this search is based on")}</h2>
               <p className="sub">{t("Read from your saved profile and resume (step 1). Every opening and company below traces back to one of these. Change your profile and scan again to change the direction.")}</p>
@@ -107,8 +95,9 @@ function Scan() {
                 </div>
               ))}
             </div>
-          )}
+  );
 
+  const marketPane = !(report && o) ? none("Market today") : (
           <div className="card">
             <h2>{t("Market today")}</h2>
             <p><b>{o.headline}</b></p>
@@ -127,7 +116,9 @@ function Scan() {
             {o.priorities.length > 0 && <><h3>{t("Do first today")}</h3><ul>{o.priorities.map((x) => <li key={x}>{x}</li>)}</ul></>}
             {o.unreachable.length > 0 && <p className="sub">{t("Could not be opened this run")}: {o.unreachable.join("; ")}</p>}
           </div>
+  );
 
+  const jobsPane = !(report && o) ? none("Openings worth a look") : (
           <div className="card">
             <div className="row"><h2 className="grow">{t("Openings worth a look")} ({o.jobs.length})</h2><Btn small busyKey="refresh-jobs" onClick={() => refresh("jobs")}>↻ {t("Refresh openings")}</Btn></div>
             <Working busyKey="refresh-jobs" />
@@ -160,7 +151,9 @@ function Scan() {
               );
             })}
           </div>
+  );
 
+  const companiesPane = !(report && o) ? none("Companies worth approaching") : (
           <div className="card">
             <div className="row"><h2 className="grow">{t("Companies worth approaching")} ({o.companies.length})</h2><Btn small busyKey="refresh-companies" onClick={() => refresh("companies")}>↻ {t("Refresh companies")}</Btn></div>
             <Working busyKey="refresh-companies" />
@@ -187,9 +180,23 @@ function Scan() {
             <p className="sub">{t("Jobs, companies and market signals come from web search and are outside what the auditors can verify. The auditors check what is said about you.")}</p>
             <AuditBox r={report} />
           </div>
-        </div>
-      )}
-    </>
+  );
+
+  return (
+    <SideTabs
+      value={view}
+      onChange={setView}
+      items={[
+        { id: "scan", label: t("Headhunter scan") },
+        { id: "direction", label: t("What this search is based on") },
+        { id: "market", label: t("Market today") },
+        { id: "jobs", label: t("Openings worth a look") },
+        { id: "recommended", label: t("Companies worth approaching") },
+        { id: "wish", label: t("Wish list") },
+        { id: "companies", label: t("Target companies") },
+      ]}
+      panes={{ scan: scanPane, direction: directionPane, market: marketPane, jobs: jobsPane, recommended: companiesPane, wish: <WishList />, companies: <Companies /> }}
+    />
   );
 }
 

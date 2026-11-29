@@ -104,7 +104,7 @@ function NewJD({ onDone }: { onDone: (id: string) => void }) {
 function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () => void }) {
   const app = useApp();
   const { state, t, run, lang, putRecord, patch, toast, go } = app;
-  const [tab, setTab] = useState<ActionKind>("fineTune");
+  const [tab, setTab] = useState<ActionKind | "assessment">("assessment");
   const fileRef = useRef<HTMLInputElement>(null);
   const a = record.analysis.output;
   const failed = record.analysis.quoteCheck.failed;
@@ -167,7 +167,10 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
 
   return (
     <>
-      <div className="card">
+      <div className="pills" role="tablist" style={{ justifySelf: "start" }}>
+        {[["assessment", "Matching assessment"] as const, ...TABS].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(label)}</button>)}
+      </div>
+      <div className="card" hidden={tab !== "assessment"}>
         <div className="row">
           <div className="grow">
             <h2>{a.meta.title || t("Untitled")}</h2>
@@ -241,15 +244,12 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
         <div><button type="button" className="btn s" onClick={remove}>{t("Delete this analysis")}</button></div>
       </div>
 
-      <div className="card">
-        <div className="row">
-          <h2 className="grow">{t("Follow-up actions")}</h2>
-          <div className="pills sm" role="tablist">
-            {TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(label)}</button>)}
-          </div>
+      {tab !== "assessment" && (
+        <div className="card">
+          <h2>{a.meta.company ? `${a.meta.company} · ` : ""}{t(TABS.find(([id]) => id === tab)![1])}</h2>
+          <FollowUp key={tab} record={record} kind={tab} resume={resume} onReassess={reassess} changed={changed} />
         </div>
-        <FollowUp key={tab} record={record} kind={tab} resume={resume} onReassess={reassess} changed={changed} />
-      </div>
+      )}
     </>
   );
 }

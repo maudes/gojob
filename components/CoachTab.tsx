@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CoachCategory, CoachData, CoachItem, CoachMode, CoachPrompt } from "@/lib/schemas";
-import { api, AuditBox, Btn, download, saveBlob, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, Working } from "./ui";
 
 const CATS: [CoachCategory | "auto", string][] = [
   ["auto", "Auto (balanced)"],
@@ -29,6 +29,7 @@ type Recognition = { start: () => void; stop: () => void; onresult: ((e: { resul
 
 export function CoachTab() {
   const { state, patch, t, toast, run, lang } = useApp();
+  const [view, setView] = useState<"material" | "practice" | "history">("material");
   const coach = state.coach;
   const setCoach = (c: CoachData) => patch({ coach: c });
 
@@ -127,10 +128,7 @@ export function CoachTab() {
         "## Delivery", `- 30 seconds: ${rep.output.delivery30}`, `- 2 minutes: ${rep.output.delivery2min}`].join("\n")
     : "";
 
-  return (
-    <div className="plain">
-      {!state.profile.savedAt && <p className="note">{t("Save your profile first. The coach uses your resume.")}</p>}
-
+  const material = (
       <div className="card">
         <h2>{t("Practice material")}</h2>
         <div className="g2">
@@ -185,7 +183,9 @@ export function CoachTab() {
           </div>
         </div>
       </div>
+  );
 
+  const practice = (
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("Practice")}</h2>
@@ -294,7 +294,9 @@ export function CoachTab() {
           </div>
         )}
       </div>
+  );
 
+  const history = (
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("History and weekly report")}</h2>
@@ -342,6 +344,17 @@ export function CoachTab() {
           </div>
         )}
       </div>
+  );
+
+  return (
+    <div className="plain">
+      {!state.profile.savedAt && <p className="note">{t("Save your profile first. The coach uses your resume.")}</p>}
+      <SideTabs
+        value={view}
+        onChange={setView}
+        items={[{ id: "material", label: t("Practice material") }, { id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
+        panes={{ material, practice, history }}
+      />
     </div>
   );
 }

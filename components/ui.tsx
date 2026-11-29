@@ -302,3 +302,25 @@ export function RetryButton(props: { runs: number; feature: string; busyKey: str
     </>
   );
 }
+
+/**
+ * Sidebar tabs: one block of a step is visible at a time. Every pane stays
+ * mounted (just hidden), so unsaved typing and running requests are kept.
+ */
+export function SideTabs<T extends string>(props: { items: { id: T; label: string; hint?: string }[]; value: T; onChange: (id: T) => void; panes: Record<T, ReactNode> }) {
+  return (
+    <div className="layout">
+      <div className="side" role="tablist" aria-orientation="vertical">
+        {props.items.map((it) => (
+          <button type="button" role="tab" key={it.id} className="entry" aria-selected={props.value === it.id} aria-current={props.value === it.id} onClick={() => props.onChange(it.id)}>
+            <span className="t1">{it.label}</span>
+            {it.hint && <span className="sub">{it.hint}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="plain">
+        {props.items.map((it) => <div className="plain" key={it.id} hidden={props.value !== it.id}>{props.panes[it.id]}</div>)}
+      </div>
+    </div>
+  );
+}

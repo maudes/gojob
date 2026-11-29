@@ -394,7 +394,10 @@ export const ZH: Record<string, string> = {
   "Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.": "Google Drive：只有分享設定為「知道連結的任何人」（共用 → 一般存取權）的檔案才能透過連結讀取。App 不會登入 Google，因此無法讀取私人檔案，請下載後改用上傳。Google 試算表預設讀取第一個分頁，除非連結指向其他分頁。",
   // Find jobs
   "Save your profile first. The search is based on it.": "請先儲存個人檔案，搜尋是以它為依據。",
+  "Matching assessment": "匹配評估",
   "Headhunter scan": "Headhunter 掃描",
+  "Run today's scan first. The results appear here.": "請先執行今日掃描，結果會顯示在這裡。",
+  "No health check yet. Save your profile, then run the health check from the profile tab.": "尚未做過健檢。請先儲存個人檔案，再到「設定個人檔案」執行健檢。",
   "Wish list": "收藏清單",
   "Target companies": "目標公司",
   "new": "個新職缺",
