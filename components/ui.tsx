@@ -187,7 +187,14 @@ export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string }
   );
 }
 
-export function HealthGate({ gate }: { gate: Gate }) {
+/** Says beside a score that its review failed, so the number is not read on its own. */
+export function ReviewFlag({ reviews }: { reviews: (AuditResult | null | undefined)[] }) {
+  const { t } = useApp();
+  if (!reviews.some((r) => r && !r.demo && !r.approved)) return null;
+  return <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this score.")}</span></div>;
+}
+
+export function HealthGate({ gate, reviews }: { gate: Gate; reviews: (AuditResult | null | undefined)[] }) {
   const { t } = useApp();
   return (
     <div className="gate">
@@ -197,6 +204,7 @@ export function HealthGate({ gate }: { gate: Gate }) {
           <span className={`dot${gate.green ? " on" : ""}`} />
           {t(gate.green ? "Green light" : "Not green yet")}
         </div>
+        <ReviewFlag reviews={reviews} />
         <div className="sub">
           {fill(t("Green needs average ≥ {average} and no reviewer below {min}."), { average: gate.needAverage, min: gate.needMin })} avg {gate.average.toFixed(1)} · min {gate.min}
         </div>
@@ -228,8 +236,8 @@ export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; tit
         {CHECKS.map(([key, label]) => {
           const ok = r.audits.filter((a) => a.checks[key]).length;
           return (
-            <span key={key} style={{ marginRight: 12 }}>
-              {ok === r.audits.length ? "☑" : "☒"} {t(label)} {ok}/{r.audits.length}
+            <span key={key} style={{ marginRight: 12, color: ok === r.audits.length ? undefined : "var(--bad)" }}>
+              {ok === r.audits.length ? "✓" : "✕"} {t(label)} {ok}/{r.audits.length}
             </span>
           );
         })}

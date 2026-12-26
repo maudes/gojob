@@ -103,7 +103,7 @@ export default function Page() {
 
         {!state.config.live && (
           <p className="note">
-            {t("No API key found, so every result is sample output. Add ANTHROPIC_API_KEY to .env.local and restart to run the real agents.")}
+            {t("No API key found, so new runs only produce sample output. Add ANTHROPIC_API_KEY to .env.local and restart to run the real agents.")}
           </p>
         )}
         {failed.length > 0 && (

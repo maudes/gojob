@@ -5,7 +5,7 @@ import type { ActionKind, AnalysisRecord, TrackerRow } from "@/lib/schemas";
 import { fill, tier, today, trackerTSV } from "@/lib/text";
 import { PeopleList } from "./People";
 import { ResumeReview, type Accepted } from "./ResumeReview";
-import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, saveBlob, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, ReviewFlag, saveBlob, send, useApp, Working } from "./ui";
 
 const TABS: [ActionKind, string][] = [
   ["fineTune", "Fine tune"],
@@ -16,7 +16,9 @@ const TABS: [ActionKind, string][] = [
 ];
 const TIER = { apply: ["dot on", "Apply now"], tune: ["dot mid", "Fine-tune first, then re-assess"], risky: ["dot", "Risky. Suggest not applying"] } as const;
 const VERDICT = { green: "good", mint: "good", yellow: "warn", orange: "warn", red: "bad" } as const;
+const VERDICT_TEXT = { green: "Apply now", mint: "Apply after light edits", yellow: "Apply after targeted edits", orange: "Long shot", red: "Skip" } as const;
 const FIT = { ok: "good", risk: "bad", unknown: "warn" } as const;
+const FIT_ITEM = { region: "Region", sponsorship: "Sponsorship", work_mode: "Work type", full_time: "Full time", role: "Role", domain: "Domain" } as const;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
 export function JDTab() {
@@ -186,7 +188,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           ) : (
             <RetryButton runs={record.analysis.runs} feature="jd-assessment" busyKey="reassess" onRetry={reassess} />
           )}
-          <Btn primary busyKey="log" onClick={logApplication}>{t("Log application")}</Btn>
+          <Btn primary={!changed} busyKey="log" onClick={logApplication}>{t("Log application")}</Btn>
         </div>
         <Working busyKey="reassess" />
         {changed && <p className="note info">{t("The resume for this JD changed since the last assessment. Re-assess to update everything below.")}</p>}
@@ -195,6 +197,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           <div className="big">{record.gate.average.toFixed(1)}</div>
           <div className="grow">
             <div className="light"><span className={dotClass} />{t(tierLabel)}</div>
+            <ReviewFlag reviews={[record.analysis, record.panelAudit]} />
             <div className="sub">{fill(t("Apply: average ≥ {average} and every reviewer ≥ {min} · fine-tune and re-assess: average {tuneFrom} or more · below {tuneFrom} risky, suggest not applying"), state.config.thresholds.jd)}</div>
             <div className="sub">
               {t("Assessment history")}: {record.history.map((h, i) => `v${i + 1} ${h.average.toFixed(1)}`).join(" → ")}
@@ -209,10 +212,10 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           <table>
             <thead><tr><th>{t("Metric")}</th><th>{t("Assessment")}</th><th>{t("Basis")}</th></tr></thead>
             <tbody>
-              <tr><td>{t("Strategy verdict")}</td><td><span className={`badge ${VERDICT[a.strategy.verdict]}`}>{a.strategy.verdict}</span></td><td>{a.strategy.instruction}</td></tr>
-              <tr><td>{t("Current ATS match")}</td><td className="n">{Math.round(a.atsMatch.score)}%</td><td>{a.atsMatch.basis}</td></tr>
-              <tr><td>{t("Recruiter interview probability")}</td><td className="n">{Math.round(a.recruiterProbability.score)}%</td><td>{a.recruiterProbability.basis}</td></tr>
-              <tr><td>{t("Projected ATS after revisions")}</td><td className="n">{Math.round(a.projectedAts.score)}%</td><td>{a.projectedAts.basis}</td></tr>
+              <tr><td>{t("Strategy verdict")}</td><td><span className={`badge ${VERDICT[a.strategy.verdict]}`}>{t(VERDICT_TEXT[a.strategy.verdict])}</span></td><td>{a.strategy.instruction}</td></tr>
+              <tr><td>{t("Current ATS match")}</td><td className="n">{Math.round(a.atsMatch.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.atsMatch.basis}</td></tr>
+              <tr><td>{t("Recruiter interview probability")}</td><td className="n">{Math.round(a.recruiterProbability.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.recruiterProbability.basis}</td></tr>
+              <tr><td>{t("Projected ATS after revisions")}</td><td className="n">{Math.round(a.projectedAts.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.projectedAts.basis}</td></tr>
             </tbody>
           </table>
         </div>
@@ -238,7 +241,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
         </div>
         <div className="row sub">
           <b>{t("Profile fit")}</b>
-          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{f.item.replace("_", " ")} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
+          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
         </div>
         <AuditBox r={record.analysis} title="Review of the assessment" />
         <div><button type="button" className="btn s" onClick={remove}>{t("Delete this analysis")}</button></div>

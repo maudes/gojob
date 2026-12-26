@@ -201,7 +201,7 @@ export function ProfileTab() {
             <RetryButton runs={health.check.runs} feature="health" busyKey="health" onRetry={check} />
           </div>
           {stale && <p className="note">{t("Your profile changed after this check. Run it again for an up-to-date result.")}</p>}
-          <HealthGate gate={health.gate} />
+          <HealthGate gate={health.gate} reviews={[health.check, health.panelAudit]} />
           <Reviewers panel={health.panel} />
           {health.panelAudit && <AuditBox r={health.panelAudit} title="Review of the three scores" />}
           <div className="it">
