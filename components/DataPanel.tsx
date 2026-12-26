@@ -52,11 +52,11 @@ export function DataPanel() {
             <span className="grow">{t(label)} <b>{usage.counts[id]}</b></span>
             {confirm === id ? (
               <>
-                <button type="button" className="btn s" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} onClick={() => clear(id)}>{t("Yes, delete all. This cannot be undone.")}</button>
-                <button type="button" className="btn s" onClick={() => setConfirm(null)}>{t("Cancel")}</button>
+                <button type="button" className="btn" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} onClick={() => clear(id)}>{t("Yes, delete all. This cannot be undone.")}</button>
+                <button type="button" className="btn" onClick={() => setConfirm(null)}>{t("Cancel")}</button>
               </>
             ) : (
-              <button type="button" className="btn s" disabled={!usage.counts[id]} onClick={() => setConfirm(id)}>{t("Delete all")}</button>
+              <button type="button" className="btn" disabled={!usage.counts[id]} onClick={() => setConfirm(id)}>{t("Delete all")}</button>
             )}
           </div>
         ))}

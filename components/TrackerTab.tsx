@@ -108,8 +108,8 @@ export function TrackerTab() {
       </div>
       <p className="sub">{t("Only the link is saved. The app does not read or change your sheet, so paste copied rows yourself.")}</p>
       <div className="row">
-        {/^https?:\/\//.test(state.profile.sheetUrl) && <a className="btn s" href={state.profile.sheetUrl} target="_blank" rel="noopener noreferrer">{t("Open sheet")}</a>}
-        <button type="button" className="btn s" onClick={async () => toast(t((await copy(TRACKER_COLUMNS.map((c) => HEAD[c]).join("\t"))) ? "Header row copied. Paste it into row 1 of a new sheet." : "Copying was blocked by the browser."))}>{t("Copy header row")}</button>
+        {/^https?:\/\//.test(state.profile.sheetUrl) && <a className="btn" href={state.profile.sheetUrl} target="_blank" rel="noopener noreferrer">{t("Open sheet")}</a>}
+        <button type="button" className="btn" onClick={async () => toast(t((await copy(TRACKER_COLUMNS.map((c) => HEAD[c]).join("\t"))) ? "Header row copied. Paste it into row 1 of a new sheet." : "Copying was blocked by the browser."))}>{t("Copy header row")}</button>
       </div>
     </div>
     </div>

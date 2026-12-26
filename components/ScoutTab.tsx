@@ -196,8 +196,8 @@ function Jobs({ keep, ready, onFind }: Finder) {
     <div className="card">
       <div className="row">
         <h2 className="grow">{t("Openings")}</h2>
-        <Btn small busyKey="find-jobs" disabled={!ready || keep} onClick={onFind}>{t("Find new openings")}</Btn>
-        <Btn small onClick={() => setForm("new")}>{t("+ Add job")}</Btn>
+        <Btn busyKey="find-jobs" disabled={!ready || keep} onClick={onFind}>{t("Find new openings")}</Btn>
+        <Btn onClick={() => setForm("new")}>{t("+ Add job")}</Btn>
       </div>
       <Working busyKey="find-jobs" />
       {keep && <p className="sub">{t("No API key, so these results are kept.")}</p>}
@@ -218,7 +218,7 @@ function Jobs({ keep, ready, onFind }: Finder) {
                   </select>
                 )}
                 <PostingLink url={row.url} />
-                {isLink(row.url) ? <button type="button" className={`btn s${row.decision === "Want to apply" && !tracked(row) ? " p" : ""}`} onClick={() => openJD(row.url)}>{t("Analyze")}</button> : <NeedsLink label="Analyze" />}
+                {isLink(row.url) ? <button type="button" className={`btn${row.decision === "Want to apply" && !tracked(row) ? " p" : ""}`} onClick={() => openJD(row.url)}>{t("Analyze")}</button> : <NeedsLink label="Analyze" />}
               </>
             }
           >
@@ -266,7 +266,7 @@ function Suggestions({ title, run, onClose, children }: { title: string; run: Sc
     <Dialog title={title} onClose={onClose}>
       <div className="row">
         <h2 className="grow">{title}</h2>
-        <button type="button" className="btn s" autoFocus aria-label={t("Close")} onClick={onClose}>✕</button>
+        <button type="button" className="btn" autoFocus aria-label={t("Close")} onClick={onClose}>✕</button>
       </div>
       <p className="sub">{t("Check each source: the auditors only check what is said about you.")}</p>
       <ReviewFlag reviews={[run]} />
@@ -282,8 +282,8 @@ function Decide({ id, keep, link, onDecide }: { id: string; keep: string; link: 
   return (
     <div className="row">
       <div className="grow">{link}</div>
-      <Btn small busyKey={`decide-${id}`} onClick={() => onDecide("skip")}>{t("Not for me")}</Btn>
-      <Btn primary small busyKey={`decide-${id}`} onClick={() => onDecide("watch")}>{t(keep)}</Btn>
+      <Btn busyKey={`decide-${id}`} onClick={() => onDecide("skip")}>{t("Not for me")}</Btn>
+      <Btn primary busyKey={`decide-${id}`} onClick={() => onDecide("watch")}>{t(keep)}</Btn>
     </div>
   );
 }
@@ -385,8 +385,8 @@ function Companies({ keep, ready, onFind }: Finder) {
     <div className="card">
       <div className="row">
         <h2 className="grow">{t("Companies")}</h2>
-        <Btn small busyKey="find-companies" disabled={!ready || keep} onClick={onFind}>{t("Find new companies")}</Btn>
-        <Btn small onClick={() => setForm("new")}>{t("+ Add company")}</Btn>
+        <Btn busyKey="find-companies" disabled={!ready || keep} onClick={onFind}>{t("Find new companies")}</Btn>
+        <Btn onClick={() => setForm("new")}>{t("+ Add company")}</Btn>
       </div>
       <Working busyKey="find-companies" />
       {keep && <p className="sub">{t("No API key, so these results are kept.")}</p>}
@@ -407,8 +407,8 @@ function Companies({ keep, ready, onFind }: Finder) {
                   <select id={`c-status-${row.id}`} aria-label={t("Contacts")} value={row.status} onChange={(e) => commit(row.id, { status: e.target.value as WatchCompany["status"] })}>
                     {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{`${t("Contacts")}${lang === "en" ? ": " : "："}${t(s)}`}</option>)}
                   </select>
-                  <Btn small busyKey={`checkCompany-${row.id}`} disabled={keepOpenings || !row.company.trim()} onClick={() => search(row.id, "checkCompany")}>{t("Find openings")}</Btn>
-                  <Btn small busyKey={`people-${row.id}`} disabled={keepPeople || !row.company.trim()} onClick={() => search(row.id, "people")}>{t("Find contacts")}</Btn>
+                  <Btn busyKey={`checkCompany-${row.id}`} disabled={keepOpenings || !row.company.trim()} onClick={() => search(row.id, "checkCompany")}>{t("Find openings")}</Btn>
+                  <Btn busyKey={`people-${row.id}`} disabled={keepPeople || !row.company.trim()} onClick={() => search(row.id, "people")}>{t("Find contacts")}</Btn>
                 </>
               }
             >
@@ -434,8 +434,8 @@ function Companies({ keep, ready, onFind }: Finder) {
                     {x.isNew && <span className="badge good">{t("New")}</span>}
                     <span className={`badge ${LINK[x.link][1]}`}>{t(LINK[x.link][0])}</span>
                     <a href={x.url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a>
-                    <button type="button" className="btn s" onClick={() => openJD(x.url)}>{t("Analyze")}</button>
-                    <Btn small busyKey="save" disabled={saved.has(x.url)} onClick={() => post("save", { kind: "saveJob", job: { company: row.company, title: x.title, location: x.location, url: x.url, fit: x.fit } })}>{t(saved.has(x.url) ? "In job list" : "Add to job list")}</Btn>
+                    <button type="button" className="btn" onClick={() => openJD(x.url)}>{t("Analyze")}</button>
+                    <Btn busyKey="save" disabled={saved.has(x.url)} onClick={() => post("save", { kind: "saveJob", job: { company: row.company, title: x.title, location: x.location, url: x.url, fit: x.fit } })}>{t(saved.has(x.url) ? "In job list" : "Add to job list")}</Btn>
                   </div>
                   <p className="sub">{x.fit}</p>
                 </div>
@@ -449,7 +449,7 @@ function Companies({ keep, ready, onFind }: Finder) {
                   <PeopleList
                     onSave={(person, message, text) => post("save-message", { kind: "editMessage", id: row.id, person, message, text })}
                     targets={row.people.output.targets}
-                    action={(p) => <button type="button" className="btn s" onClick={() => { commit(row.id, { contact: `${p.name}, ${p.title}` }); toast(t("Saved as the contact for this company.")); }}>{t("Save as my contact for this company")}</button>}
+                    action={(p) => <button type="button" className="btn" onClick={() => { commit(row.id, { contact: `${p.name}, ${p.title}` }); toast(t("Saved as the contact for this company.")); }}>{t("Save as my contact for this company")}</button>}
                   />
                   <AuditBox r={row.people} />
                 </>

@@ -43,7 +43,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pills button { border: 0; background: transparent; padding: 7px 15px; border-radius: 999px; cursor: pointer; color: var(--muted); font-weight: 550; font-size: 13px; transition: color .15s, background .15s; }
 .pills button:hover { color: var(--ink); }
 .pills button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(12, 14, 20, .08), 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
-.pills.sm button { padding: 5px 12px; font-size: 13px; }
+.pills.sm { padding: 2px; }
+.pills.sm button { min-height: 30px; padding: 4px 12px; font-size: 13px; }
 .f .pills { justify-self: start; }
 
 .note { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; line-height: 1.5; }
@@ -77,12 +78,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .check { display: inline-flex; gap: 8px; align-items: flex-start; font-weight: 450; font-size: 13px; }
 .check input { margin-top: 4px; flex: none; }
 
-.btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 15px; border-radius: 999px; cursor: pointer; font-weight: 550; font-size: 13px; white-space: nowrap; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s, transform .05s; }
+.btn { border: 1px solid var(--line); background: var(--surface); min-height: 34px; padding: 5px 14px; border-radius: 999px; cursor: pointer; font-weight: 550; font-size: 13px; white-space: nowrap; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s, transform .05s; }
 .btn:hover { background: var(--sunken); }
 .btn:active { transform: translateY(1px); }
 .btn.p { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .btn.p:hover { background: color-mix(in srgb, var(--ink) 86%, var(--accent)); }
-.btn.s { padding: 4px 11px; font-size: 13px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -159,7 +159,7 @@ ins { background: var(--good-soft); color: var(--good); text-decoration: none; b
 .fold::before { content: "▶"; font-size: 10px; grid-row: span 2; padding-top: 4px; }
 .fold[aria-expanded="true"]::before { content: "▼"; }
 .fold > * { grid-column: 2; }
-.it > .row > select, .entry-actions > select { appearance: none; width: auto; height: auto; padding: 4px 30px 4px 11px; font-size: 13px; font-weight: 550; line-height: 1.6; border-radius: 999px; cursor: pointer; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808797' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.it > .row > select, .entry-actions > select { appearance: none; width: auto; height: 34px; padding: 4px 30px 4px 13px; font-size: 13px; font-weight: 550; line-height: 1.6; border-radius: 999px; cursor: pointer; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808797' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .textlink { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .fold > .badge { justify-self: start; margin-top: 2px; }
 .heat { display: grid; justify-items: end; gap: 4px; }
@@ -178,7 +178,7 @@ ins { background: var(--good-soft); color: var(--good); text-decoration: none; b
 .it > .plain { margin-top: 4px; }
 .it .row > div.grow { min-width: min(14em, 100%); }
 .row > h3.grow { min-width: min(14em, 100%); }
-select.compact { width: auto; height: auto; padding: 6px 28px 6px 12px; font-size: 13px; border-radius: 999px; }
+select.compact { width: auto; height: 34px; padding: 4px 28px 4px 13px; font-size: 13px; border-radius: 999px; }
 .person summary { cursor: pointer; }
 .person summary > .row { display: inline-flex; width: calc(100% - 20px); vertical-align: top; }
 .person .who { display: grid; min-width: min(14em, 100%); }
@@ -226,3 +226,5 @@ details > summary { cursor: pointer; }
 .lines { white-space: pre-wrap; }
 /* Looks unavailable but can be pressed, to say what is missing. */
 .btn.off { opacity: .45; }
+/* The delete cross is a circle of the same height as the buttons beside it. */
+.btn.entry-remove { width: 34px; padding: 0; justify-content: center; }

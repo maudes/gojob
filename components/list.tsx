@@ -30,7 +30,7 @@ export function Row({ open, onToggle, head, actions, onRemove, children }: { ope
       <div className="entry-head">
         <button type="button" className="fold" aria-expanded={open} onClick={onToggle}>{head}</button>
         <div className="entry-actions">{actions}</div>
-        <button type="button" className="btn s entry-remove" aria-label={t("Delete row")} onClick={onRemove}>✕</button>
+        <button type="button" className="btn entry-remove" aria-label={t("Delete row")} onClick={onRemove}>✕</button>
       </div>
       <div className="plain" hidden={!open}>{children}</div>
     </div>
@@ -115,10 +115,10 @@ export const isLink = (u: string) => /^https?:\/\//.test(u);
 /** A button that needs the job link. Without one it looks unavailable, and pressing it says why. */
 export function NeedsLink({ label }: { label: string }) {
   const { t, toast } = useApp();
-  return <button type="button" className="btn s off" onClick={() => toast(t("No job link yet. Open Edit details and add one that starts with https://."))}>{t(label)}</button>;
+  return <button type="button" className="btn off" onClick={() => toast(t("No job link yet. Open Edit details and add one that starts with https://."))}>{t(label)}</button>;
 }
 
 export function PostingLink({ url }: { url: string }) {
   const { t } = useApp();
-  return isLink(url) ? <a className="btn s" href={url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a> : <NeedsLink label="Open posting" />;
+  return isLink(url) ? <a className="btn" href={url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a> : <NeedsLink label="Open posting" />;
 }

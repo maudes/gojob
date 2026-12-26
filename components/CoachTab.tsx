@@ -167,7 +167,7 @@ export function CoachTab() {
             {bankMode === "file" && (
               <div className="row">
                 <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md,.csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const form = new FormData(); form.append("file", f); loadBank({ method: "POST", body: form }); } e.target.value = ""; }} />
-                <Btn small busyKey="bank" onClick={() => fileRef.current?.click()}>{t("Choose file")}</Btn>
+                <Btn busyKey="bank" onClick={() => fileRef.current?.click()}>{t("Choose file")}</Btn>
                 <small>.docx, .pdf, .txt, .md, .csv</small>
               </div>
             )}
@@ -178,13 +178,13 @@ export function CoachTab() {
                   <small>{t("Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.")}</small>
                 </details>
                 <input type="url" id="bank-link" aria-label={t("Google Drive link")} placeholder="https://docs.google.com/…" value={bankInput} onChange={(e) => setBankInput(e.target.value)} />
-                <div className="row"><Btn small busyKey="bank" disabled={!bankInput.trim()} onClick={() => loadBank(json({ link: bankInput.trim() }))}>{t("Read link")}</Btn></div>
+                <div className="row"><Btn busyKey="bank" disabled={!bankInput.trim()} onClick={() => loadBank(json({ link: bankInput.trim() }))}>{t("Read link")}</Btn></div>
               </>
             )}
             {bankMode === "paste" && (
               <>
                 <textarea id="bank-text" aria-label={t("Paste text")} style={{ minHeight: 120 }} value={bankInput} onChange={(e) => setBankInput(e.target.value)} />
-                <div className="row"><Btn small busyKey="bank" disabled={bankInput.trim().length < 80} onClick={() => loadBank(json({ text: bankInput }))}>{t("Save stories")}</Btn></div>
+                <div className="row"><Btn busyKey="bank" disabled={bankInput.trim().length < 80} onClick={() => loadBank(json({ text: bankInput }))}>{t("Save stories")}</Btn></div>
               </>
             )}
           </div>
@@ -257,7 +257,7 @@ export function CoachTab() {
                 <textarea id="coach-answer" aria-label={t("Your answer")} style={{ minHeight: mode === "30s" ? 120 : 220 }} placeholder={t("Speak with dictation or type your answer in English.")} value={answer} onChange={(e) => setAnswer(e.target.value)} />
                 <div className="row">
                   <span className="grow"><span className={count > hi ? "badge bad" : "sub"}>{count} {t("words")}</span> <span className="sub">({t("Aim for")} {lo}–{hi}{mode === "30s" ? `, ${t("about 5 sentences")}` : ""})</span></span>
-                  <Btn small busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
+                  <Btn busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
                   {count < 8
                     ? <button type="button" className="btn p off" onClick={() => toast(t("Write at least 8 words to get feedback."))}>{t("Get feedback")}</button>
                     : <Btn primary busyKey="coach-feedback" onClick={feedback}>{t("Get feedback")}</Btn>}
@@ -334,8 +334,8 @@ export function CoachTab() {
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("History and weekly report")}</h2>
-          <Btn small busyKey="coach-report" disabled={coach.items.length === 0 || keepReport} onClick={report}>{t("Write weekly report")}</Btn>
-          <button type="button" className="btn s" disabled={coach.items.length === 0} onClick={() => download("/api/coach", toast)}>{t("Download practice log")}</button>
+          <Btn busyKey="coach-report" disabled={coach.items.length === 0 || keepReport} onClick={report}>{t("Write weekly report")}</Btn>
+          <button type="button" className="btn" disabled={coach.items.length === 0} onClick={() => download("/api/coach", toast)}>{t("Download practice log")}</button>
         </div>
         <Working busyKey="coach-report" />
         {keepReport && <p className="sub">{t("No API key, so these results are kept.")}</p>}
@@ -344,7 +344,7 @@ export function CoachTab() {
             <div className="row">
               <h3 className="grow">{t("Last 7 days")}: {t("Questions")} {rep.total} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
               {rep.demo && <span className="badge warn">{t("Sample output")}</span>}
-              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
+              <button type="button" className="btn" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
             </div>
             <div className="row">{Object.entries(rep.counts).map(([k, v]) => <span className="chip" key={k}>{t(CAT_NAME[k] ?? k)} {v}</span>)}</div>
             <div className="plain">

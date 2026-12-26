@@ -186,9 +186,9 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
             </p>
           </div>
           <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadRevised(f); e.target.value = ""; }} />
-          <Btn small busyKey="upload-jd" onClick={() => fileRef.current?.click()}>{t("Upload revised resume")}</Btn>
+          <Btn busyKey="upload-jd" onClick={() => fileRef.current?.click()}>{t("Upload revised resume")}</Btn>
           {changed ? (
-            <Btn small primary busyKey="reassess" onClick={reassess}>{t("Re-assess")}</Btn>
+            <Btn primary busyKey="reassess" onClick={reassess}>{t("Re-assess")}</Btn>
           ) : (
             <RetryButton runs={record.analysis.runs} feature="jd-assessment" busyKey="reassess" onRetry={reassess} />
           )}
@@ -247,7 +247,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
           <AuditBox r={record.analysis} title="Review of the assessment" />
         </details>
-        <div><button type="button" className="btn s" onClick={remove}>{t("Delete this analysis")}</button></div>
+        <div><button type="button" className="btn" onClick={remove}>{t("Delete this analysis")}</button></div>
       </div>
 
       {tab !== "assessment" && (
@@ -444,10 +444,10 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
             <div className="row">
               <h3 className="grow">{t("Draft letter")}</h3>
               <span className="sub">{words(letter)} {t("words")}</span>
-              {dirty && <Btn primary small busyKey="save-letter" onClick={save}>{t("Save changes")}</Btn>}
-              <button type="button" className="btn s" onClick={async () => toast(t((await copy(letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
-              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
-              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
+              {dirty && <Btn primary busyKey="save-letter" onClick={save}>{t("Save changes")}</Btn>}
+              <button type="button" className="btn" onClick={async () => toast(t((await copy(letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
+              <button type="button" className="btn" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
+              <button type="button" className="btn" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
             </div>
             {r.edited && <p className="sub">{t("Edited by you. The fact-check below covers the original text only.")}</p>}
             <textarea className="paper msg" aria-label={t("Draft letter")} rows={letter.split("\n").length + 4} style={{ fieldSizing: "content" }} value={letter} onChange={(e) => setEdit(e.target.value)} />
@@ -490,7 +490,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         {!r.demo && !r.approved && <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this.")}</span></div>}
         <div className="row">
           <span className="grow">{unproven > 0 && <span className="badge bad">{fill(t("{n} of {total} questions have no resume evidence"), { n: unproven, total: r.output.questions.length })}</span>}</span>
-          <button type="button" className="btn s" onClick={toggleAll}>{t(allOpen ? "Close all" : "Open all")}</button>
+          <button type="button" className="btn" onClick={toggleAll}>{t(allOpen ? "Close all" : "Open all")}</button>
           {retry(r)}
         </div>
         <Working busyKey={busyKey} />
@@ -553,8 +553,8 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
           <span className="sub grow wait">{t(wouldLoseReal ? "No API key, so this report is kept as it is." : "Takes several minutes.")}</span>
           {r && (
             <span className="row">
-              <button type="button" className="btn s" onClick={() => window.open(page, "_blank", "noopener")}>{t("Open full page")}</button>
-              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
+              <button type="button" className="btn" onClick={() => window.open(page, "_blank", "noopener")}>{t("Open full page")}</button>
+              <button type="button" className="btn" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
             </span>
           )}
         </div>
@@ -591,7 +591,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       <div className="row"><span className="sub grow">{t("Open each profile to check it before sending.")}</span>{retry(r)}</div>
       <Working busyKey={busyKey} />
       {record.networkTarget && <p className="sub"><b>{t("Contact for this job")}</b>: {record.networkTarget}</p>}
-      <PeopleList targets={r.output.targets} onSave={saveMessage} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Set as my contact for this job")}</Btn>} />
+      <PeopleList targets={r.output.targets} onSave={saveMessage} action={(p) => <Btn busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Set as my contact for this job")}</Btn>} />
       <AuditBox r={r} />
     </div>
   );

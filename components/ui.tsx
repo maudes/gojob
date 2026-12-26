@@ -89,13 +89,13 @@ export async function copy(text: string) {
 
 /* ---------- Small pieces ---------- */
 
-export function Btn(props: { busyKey?: string; primary?: boolean; small?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+export function Btn(props: { busyKey?: string; primary?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   const { busy } = useApp();
   const mine = props.busyKey != null && busy === props.busyKey;
   return (
     <button
       type="button"
-      className={`btn${props.primary ? " p" : ""}${props.small ? " s" : ""}`}
+      className={`btn${props.primary ? " p" : ""}`}
       disabled={props.disabled || busy != null}
       onClick={props.onClick}
     >
@@ -111,7 +111,7 @@ export function useCapped<T>(items: T[], max: number) {
   const [all, setAll] = useState(false);
   const more =
     !all && items.length > max ? (
-      <div><button type="button" className="btn s" onClick={() => setAll(true)}>{fill(t("Show {count} more"), { count: items.length - max })}</button></div>
+      <div><button type="button" className="btn" onClick={() => setAll(true)}>{fill(t("Show {count} more"), { count: items.length - max })}</button></div>
     ) : null;
   return [all ? items : items.slice(0, max), more] as const;
 }
@@ -338,7 +338,7 @@ export function RetryButton(props: { runs: number; feature: string; busyKey: str
   const retries = Math.max(0, props.runs - 1);
   return (
     <>
-      <Btn small={!props.label} primary={!!props.label && !disabled && !props.quiet} busyKey={props.busyKey} disabled={disabled} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
+      <Btn primary={!!props.label && !disabled && !props.quiet} busyKey={props.busyKey} disabled={disabled} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
         {t(props.label ?? "Retry")}
       </Btn>
       {keep && <span className="sub">{t("No API key, so this result is kept.")}</span>}

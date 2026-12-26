@@ -103,14 +103,14 @@ export function ProfileTab() {
             {source === "file" && (
               <div className="row">
                 <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
-                <Btn small busyKey="upload" onClick={() => fileRef.current?.click()}>{t(draft.resumeFileName ? "Update" : "Choose file")}</Btn>
+                <Btn busyKey="upload" onClick={() => fileRef.current?.click()}>{t(draft.resumeFileName ? "Update" : "Choose file")}</Btn>
                 <small>.docx, .pdf, .txt, .md</small>
               </div>
             )}
             {source === "link" && (
               <div className="row">
                 <input className="grow" type="url" id="p-resume-link" aria-label={t("Resume link")} placeholder={t("Google Docs or Drive link")} value={draft.resumeLink} onChange={(e) => set({ resumeLink: e.target.value })} />
-                <Btn small busyKey="resume-link" disabled={!draft.resumeLink.trim()} onClick={fetchLink}>{t(draft.resumeFileName ? "Update" : "Read link")}</Btn>
+                <Btn busyKey="resume-link" disabled={!draft.resumeLink.trim()} onClick={fetchLink}>{t(draft.resumeFileName ? "Update" : "Read link")}</Btn>
               </div>
             )}
             {source === "text" && <textarea id="p-resume-text" aria-label={t("Resume text")} style={{ minHeight: 220 }} value={draft.resumeText} onChange={(e) => set({ resumeText: e.target.value, resumeFileName: uploaded ? draft.resumeFileName : "" })} />}
@@ -186,12 +186,12 @@ export function ProfileTab() {
               <div className="plain" style={{ marginTop: 8 }}>
                 <input type="text" id={`jd-title-${jd.id}`} aria-label={t("Company and job title")} placeholder={t("Company and job title")} value={jd.title} onChange={(e) => set({ targetJDs: draft.targetJDs.map((x) => (x.id === jd.id ? { ...x, title: e.target.value } : x)) })} />
                 <textarea id={`jd-text-${jd.id}`} aria-label={t("Job description")} placeholder={t("Paste the full job description")} style={{ minHeight: 140 }} value={jd.text} onChange={(e) => set({ targetJDs: draft.targetJDs.map((x) => (x.id === jd.id ? { ...x, text: e.target.value } : x)) })} />
-                <div><button type="button" className="btn s" onClick={() => set({ targetJDs: draft.targetJDs.filter((x) => x.id !== jd.id) })}>{t("Remove")}</button></div>
+                <div><button type="button" className="btn" onClick={() => set({ targetJDs: draft.targetJDs.filter((x) => x.id !== jd.id) })}>{t("Remove")}</button></div>
               </div>
             </details>
           ))}
           {draft.targetJDs.length < 10 && (
-            <div><button type="button" className="btn s" onClick={() => set({ targetJDs: [...draft.targetJDs, { id: newId(), title: "", text: "" }] })}>{t("+ Add JD")}</button></div>
+            <div><button type="button" className="btn" onClick={() => set({ targetJDs: [...draft.targetJDs, { id: newId(), title: "", text: "" }] })}>{t("+ Add JD")}</button></div>
           )}
         </div>
 

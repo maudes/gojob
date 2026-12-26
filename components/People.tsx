@@ -51,8 +51,8 @@ function MessageBox({ number, message, onSave }: { number: number; message: Mess
       <textarea className="msg" aria-label={label} style={{ fieldSizing: "content" }} value={text} onChange={(e) => setDraft(e.target.value)} />
       <div className="row">
         {(count > 75 || marks !== 1) && <span className="badge bad">{count} / 75 {t("words")}, {marks} {t("question")}</span>}
-        {dirty && <Btn small primary busyKey="save-message" onClick={async () => { if (await onSave(text)) { setDraft(null); toast(t("Saved")); } }}>{t("Save changes")}</Btn>}
-        <button type="button" className="btn s" onClick={async () => toast(t((await copy(text)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
+        {dirty && <Btn primary busyKey="save-message" onClick={async () => { if (await onSave(text)) { setDraft(null); toast(t("Saved")); } }}>{t("Save changes")}</Btn>}
+        <button type="button" className="btn" onClick={async () => toast(t((await copy(text)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
       </div>
     </div>
   );
