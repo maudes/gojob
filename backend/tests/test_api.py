@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gojob import config, files, model_client, scoring, tasks
+from gojob import config, files, model_client, scoring, tasks, coach
 from gojob.docx_io import docx_to_text, text_to_docx
 from gojob.api import app
 from gojob.skill_loader import skill
@@ -370,7 +370,22 @@ def test_scout_needs_a_saved_profile(client):
 # ---------- coach ----------
 
 
-def test_coach_question_answer_report_and_log(client, saved):
+def test_sample_feedback_is_not_kept_in_practice_history(client, saved):
+    prompt = client.post("/api/coach", json={"kind": "next", "lang": "en", "category": "self_intro", "jdIds": []}).json()["prompt"]
+    answer = "I moved from firmware into product because I wanted to decide what we build. " * 3
+    out = client.post("/api/coach", json={"kind": "feedback", "lang": "en", "prompt": prompt, "mode": "30s", "answer": answer, "seconds": 40, "jdIds": []}).json()
+    assert out["item"]["feedback"]["score"]
+    assert out["coach"]["items"] == []
+
+
+def test_coach_question_answer_report_and_log(client, saved, monkeypatch):
+    sample = coach.give_feedback
+
+    def reviewed(**kwargs):
+        feedback, audit = sample(**kwargs)
+        return feedback, {**audit, "demo": False}
+
+    monkeypatch.setattr(coach, "give_feedback", reviewed)
     prompt = client.post("/api/coach", json={"kind": "next", "lang": "en", "category": "self_intro", "jdIds": []}).json()["prompt"]
     assert prompt["question"] and prompt["meta"]["promptHash"]
     short = client.post("/api/coach", json={"kind": "feedback", "lang": "en", "prompt": prompt, "mode": "30s", "answer": "too short", "seconds": 5, "jdIds": []})

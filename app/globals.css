@@ -161,6 +161,8 @@ ins { background: var(--good-soft); color: var(--good); text-decoration: none; b
 .fold > * { grid-column: 2; }
 .it > .row > select { width: auto; height: auto; padding: 6px 28px 6px 12px; font-size: 13px; border-radius: 999px; }
 .it > .plain { margin-top: 4px; }
+.row > h3.grow { min-width: min(14em, 100%); }
+select.compact { width: auto; height: auto; padding: 6px 28px 6px 12px; font-size: 13px; border-radius: 999px; }
 .person summary { cursor: pointer; }
 .person summary > .row { display: inline-flex; width: calc(100% - 20px); vertical-align: top; }
 .person .who { display: grid; min-width: min(14em, 100%); }

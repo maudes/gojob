@@ -29,7 +29,7 @@ type Recognition = { start: () => void; stop: () => void; onresult: ((e: { resul
 
 export function CoachTab() {
   const { state, patch, t, toast, run, lang } = useApp();
-  const [view, setView] = useUrlState<"material" | "practice" | "history">("coach", "material", ["material", "practice", "history"]);
+  const [view, setView] = useUrlState<"practice" | "history">("coach", "practice", ["practice", "history"]);
   const coach = state.coach;
   const [items, moreItems] = useCapped(coach.items, 10);
   const setCoach = (c: CoachData) => patch({ coach: c });
@@ -112,7 +112,6 @@ export function CoachTab() {
 
   const again = (m: CoachMode) => {
     setMode(m);
-    setAnswer("");
     setResult(null);
     setSeconds(0);
   };
@@ -129,10 +128,14 @@ export function CoachTab() {
         "## Delivery", `- 30 seconds: ${rep.output.delivery30}`, `- 2 minutes: ${rep.output.delivery2min}`].join("\n")
     : "";
 
+  // Without a key a new report is only sample text, which must not replace a real one.
+  const keepReport = !state.config.live && !!rep && !rep.demo;
+  const jobNames = state.analyses.filter((a) => jdIds.includes(a.id)).map((a) => a.analysis.output.meta.company || t("Untitled"));
+
   const material = (
-      <div className="card">
-        <h2>{t("Practice material")}</h2>
-        <div className="g2">
+      <details>
+        <summary className="sub">{t("Jobs to practise for")}: {jobNames.join(", ") || t("None")}. {t("Story bank")}: {coach.storyBank.text ? coach.storyBank.name : t("None")}</summary>
+        <div className="g2" style={{ marginTop: 12 }}>
           <div className="f">
             <span>{t("Story bank")}</span>
             {coach.storyBank.text ? (
@@ -186,24 +189,26 @@ export function CoachTab() {
             )}
           </div>
         </div>
-      </div>
+      </details>
   );
 
   const practice = (
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("Practice")}</h2>
+          <select className="compact" aria-label={t("Category")} value={category} onChange={(e) => setCategory(e.target.value as CoachCategory | "auto")}>
+            {CATS.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
           <div className="pills sm" role="tablist">
             {MODES.map(([id, label]) => <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}>{t(label)}</button>)}
           </div>
         </div>
-        <div className="pills sm" role="tablist" style={{ justifySelf: "start" }}>
-          {CATS.map(([id, label]) => <button key={id} role="tab" aria-selected={category === id} onClick={() => setCategory(id)}>{t(label)}</button>)}
-        </div>
-        <div className="row">
-          <Btn primary={!prompt} busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t(prompt ? "Next question" : "Get a question")}</Btn>
-          <span className="sub">{t("One question at a time. Auto balances the categories and brings back what scored low.")}</span>
-        </div>
+        {material}
+        {!prompt && (
+          <div className="row">
+            <Btn primary busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t("Get a question")}</Btn>
+          </div>
+        )}
 
         {prompt && (
           <div className="plain">
@@ -211,17 +216,9 @@ export function CoachTab() {
               <div className="row">
                 <span className="badge">{t(CAT_NAME[prompt.category])}</span>
                 {prompt.source && <span className="sub">{prompt.source}</span>}
-                {prompt.demo && <span className="badge warn">{t("Sample output")}</span>}
+                {prompt.audit && !prompt.audit.demo && !prompt.audit.approved && <span className="badge bad">{t("Not approved")}</span>}
               </div>
               <p className="qq" style={{ fontWeight: 600 }}>{prompt.question}</p>
-              {prompt.audit ? (
-                <span className="sub">
-                  <span className={`badge ${prompt.audit.demo ? "warn" : prompt.audit.approved ? "good" : "bad"}`}>{t(prompt.audit.demo ? "Sample output" : prompt.audit.approved ? "Approved" : "Not approved")}</span>{" "}
-                  {prompt.audit.audits.length} {t("auditors")}: {prompt.audit.audits.map((a) => a.score).join(", ")}
-                </span>
-              ) : (
-                <span className="sub">{t("Prepared and reviewed in step 3.")}</span>
-              )}
               {(prompt.storyHint || prompt.why) && (
                 <details className="sub">
                   <summary>{t("Hint")}</summary>
@@ -242,9 +239,9 @@ export function CoachTab() {
                 <textarea id="coach-answer" aria-label={t("Your answer")} style={{ minHeight: mode === "30s" ? 120 : 220 }} placeholder={t("Speak with dictation or type your answer in English.")} value={answer} onChange={(e) => setAnswer(e.target.value)} />
                 <div className="row">
                   <Btn primary busyKey="coach-feedback" disabled={count < 8} onClick={feedback}>{t("Get feedback")}</Btn>
-                  <span className={`sub${count > hi ? " badge bad" : ""}`}>{count} {t("words")}</span>
+                  <span className={`sub grow${count > hi ? " badge bad" : ""}`}>{count} {t("words")}</span>
+                  <Btn small busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
                 </div>
-                <p className="sub">{t("Feedback is written by the coach, then checked by five auditors, so it takes a little longer.")}</p>
                 <Working busyKey="coach-feedback" />
               </>
             )}
@@ -260,13 +257,19 @@ export function CoachTab() {
                   </div>
                 </div>
                 <div className="revs">
-                  {fb.content.map((c) => (
+                  {fb.content.filter((c) => !c.present).map((c) => (
                     <div className="rev" key={c.element}>
-                      <span><span className={`badge ${c.present ? "good" : "bad"}`}>{c.present ? "✓" : "✕"}</span> <b>{t(ELEMENT[c.element])}</b></span>
+                      <span><span className="badge bad">✕</span> <b>{t(ELEMENT[c.element])}</b></span>
                       <span className="sub">{c.note}</span>
                     </div>
                   ))}
                 </div>
+                {fb.content.some((c) => c.present) && (
+                  <details className="sub">
+                    <summary>✓ {fb.content.filter((c) => c.present).map((c) => t(ELEMENT[c.element])).join(", ")}</summary>
+                    {fb.content.filter((c) => c.present).map((c) => <p key={c.element}><b>{t(ELEMENT[c.element])}</b>: {c.note}</p>)}
+                  </details>
+                )}
                 {fb.english.length > 0 && (
                   <div className="it">
                     <h3>{t("English")}</h3>
@@ -286,6 +289,7 @@ export function CoachTab() {
                     <ul>{fb.confirm.map((x) => <li key={x}>{x}</li>)}</ul>
                   </div>
                 )}
+                {result.feedbackAudit?.demo && <p className="sub">{t("Sample feedback is not saved to your history.")}</p>}
                 {result.feedbackAudit && <AuditBox r={result.feedbackAudit} title="Review of this feedback" />}
                 <details className="sub"><summary>{t("Your answer")}</summary><p className="msg">{result.answer}</p></details>
                 <div className="row">
@@ -304,14 +308,15 @@ export function CoachTab() {
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("History and weekly report")}</h2>
-          <Btn small busyKey="coach-report" disabled={coach.items.length === 0} onClick={report}>{t("Write weekly report")}</Btn>
+          <Btn small busyKey="coach-report" disabled={coach.items.length === 0 || keepReport} onClick={report}>{t("Write weekly report")}</Btn>
           <button type="button" className="btn s" disabled={coach.items.length === 0} onClick={() => download("/api/coach", toast)}>{t("Download practice log")}</button>
         </div>
         <Working busyKey="coach-report" />
+        {keepReport && <p className="sub">{t("No API key, so these results are kept.")}</p>}
         {rep && (
           <div className="it">
             <div className="row">
-              <h3 className="grow">{t("Last 7 days")}: {rep.total} {t("questions")} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
+              <h3 className="grow">{t("Last 7 days")}: {t("Questions")} {rep.total} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
               {rep.demo && <span className="badge warn">{t("Sample output")}</span>}
               <button type="button" className="btn s" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
             </div>
@@ -357,8 +362,8 @@ export function CoachTab() {
       <SideTabs
         value={view}
         onChange={setView}
-        items={[{ id: "material", label: t("Practice material") }, { id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
-        panes={{ material, practice, history }}
+        items={[{ id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
+        panes={{ practice, history }}
       />
     </div>
   );

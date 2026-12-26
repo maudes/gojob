@@ -750,7 +750,8 @@ def coach(req: R.CoachBody) -> dict:
             d["coach"]["items"].insert(0, item)
             return d["coach"]
 
-        return {"coach": update_db(add), "item": item}
+        # A sample score is made up, so it must not count towards the history or the weekly report.
+        return {"coach": db["coach"] if audit.get("demo") else update_db(add), "item": item}
 
     if kind == "report":
         report = coach_mod.weekly_report(db["coach"], lang)
