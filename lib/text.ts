@@ -57,6 +57,12 @@ export function tier(average: number, min: number, rule: JDThresholds): "apply" 
 }
 
 /** Fill {name} placeholders in an interface string, after it has been translated. */
+/** Which interview group a question belongs to. "Engineering lead" and "Peer PM" are the team, not the product lead. */
+export function isProductLead(interviewer: string): boolean {
+  if (/peer|同儕/i.test(interviewer)) return false;
+  return /(head|director|vp|lead|manager).*product|product.*(head|director|lead|manager)|hiring manager|產品(主管|經理|總監|負責人)|用人主管/i.test(interviewer);
+}
+
 export function fill(text: string, values: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole));
 }
@@ -85,4 +91,11 @@ export function today(): string {
   const d = new Date();
   const p = (x: number) => String(x).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Reviewers sometimes start a sentence with an internal label ("needs_confirmation: ..."). Splits it off so the screen can word it. */
+export function splitLabel(sentence: string): { label: "confirmed" | "inference" | "needs_confirmation" | null; text: string } {
+  const m = sentence.match(/^\s*(confirmed|inference|needs_confirmation)\s*[:：]\s*/i);
+  if (!m) return { label: null, text: sentence };
+  return { label: m[1].toLowerCase() as "confirmed" | "inference" | "needs_confirmation", text: sentence.slice(m[0].length) };
 }

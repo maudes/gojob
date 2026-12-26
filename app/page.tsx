@@ -7,7 +7,7 @@ import { JDTab } from "@/components/JDTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { ScoutTab } from "@/components/ScoutTab";
 import { TrackerTab } from "@/components/TrackerTab";
-import { api, AppCtx, translate, type App, type AppState, type Lang } from "@/components/ui";
+import { api, AppCtx, translate, useUrlState, type App, type AppState, type Lang } from "@/components/ui";
 
 type Tab = "profile" | "scout" | "jd" | "tracker" | "coach";
 const HALF_YEAR = 183 * 86400000;
@@ -15,7 +15,7 @@ const HALF_YEAR = 183 * 86400000;
 export default function Page() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("profile");
+  const [tab, setTab] = useUrlState<Tab>("step", "profile", ["profile", "scout", "jd", "tracker", "coach"]);
   const [lang, setLang] = useState<Lang>("en");
   const [busy, setBusy] = useState<string | null>(null);
   const [jdLink, setJdLink] = useState("");
@@ -68,10 +68,10 @@ export default function Page() {
         }
       },
     };
-  }, [state, lang, busy, toast, jdLink]);
+  }, [state, lang, busy, toast, jdLink, setTab]);
 
   if (error) return <div className="shell"><p className="note bad">{error}</p></div>;
-  if (!app || !state) return <div className="shell"><p className="sub">Loading…</p></div>;
+  if (!app || !state) return <div className="shell" aria-busy="true" aria-label="Loading" style={{ paddingTop: 14 }}><div className="skel" style={{ height: 48 }} /><div className="skel" style={{ height: 420 }} /></div>;
   const { t } = app;
   const failed = state.config.tests.filter((x) => !x.pass);
   const resumeDate = state.profile.savedAt ? state.profile.resumeUpdatedAt ?? state.profile.savedAt : null;
@@ -103,7 +103,7 @@ export default function Page() {
 
         {!state.config.live && (
           <p className="note">
-            {t("No API key found, so every result is sample output. Add ANTHROPIC_API_KEY to .env.local and restart to run the real agents.")}
+            {t("No API key found, so new runs only produce sample output. Add ANTHROPIC_API_KEY to .env.local and restart to run the real agents.")}
           </p>
         )}
         {failed.length > 0 && (
@@ -125,9 +125,6 @@ export default function Page() {
         <div hidden={tab !== "tracker"}><TrackerTab /></div>
         <div hidden={tab !== "coach"}><CoachTab /></div>
 
-        <p className="foot">
-          {state.config.appVersion ? `Go Job v${state.config.appVersion} · ` : ""}{t("Self-test")}: {state.config.tests.length - failed.length}/{state.config.tests.length} {t("checks passed at start")} · {t("Writer")}: {state.config.mainModel} · {t("Auditors")}: {state.config.reviewerModel} · {t("Your data stays in this folder on your computer.")}
-        </p>
         <DataPanel />
       </div>
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}

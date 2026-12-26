@@ -14,7 +14,7 @@ from . import model_client, sample_data
 from .audit import EMPTY_QUOTE_CHECK, check_quotes, demo_audit, with_audit
 from .config import MAIN_MODEL
 from .model_client import AgentError, has_credentials
-from .schemas import CoverLetter, FineTune, HealthCheck, Interview, JDAnalysis, Networking, PanelScore
+from .schemas import CoverLetter, FineTune, HealthCheck, Interview, JDAnalysis, Networking, PanelScore, ReasonDraft
 from .scoring import HEALTH_NEED_AVERAGE, HEALTH_NEED_MIN, JD_NEED_AVERAGE, JD_NEED_MIN, clamp_score, gate
 from .store import new_id, now_iso
 from .text_tools import keep_editable, redact
@@ -95,7 +95,7 @@ def analyze_jd(profile: dict, resume_text: str, jd_text: str, lang: P.Lang, runs
     """Matching assessment for one JD. `resume_text` is the tailored version when there is one."""
     if not has_credentials():
         scores = [82, 85, 82] if improved else [68, 76, 71]
-        return {"analysis": demo_reviewed(sample_data.JD_ANALYSIS, runs), "panel": sample_data.panel(scores), "panelAudit": demo_audit(), "gate": gate(scores, JD_NEED_AVERAGE, JD_NEED_MIN)}
+        return {"analysis": demo_reviewed(sample_data.jd_analysis(jd_text), runs), "panel": sample_data.panel(scores), "panelAudit": demo_audit(), "gate": gate(scores, JD_NEED_AVERAGE, JD_NEED_MIN)}
     context = f"{P.profile_block(profile, resume_text)}\n{P.jd_block(jd_text)}"
     sources = {"resume": redact(resume_text), "jd": jd_text}
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -139,7 +139,7 @@ def parse_loose_json(text: str, what: str = "networking agent") -> Any:
 def find_people(context: str, where: dict, lang: P.Lang, runs: int) -> dict:
     """Search the web for people at one company and draft two first-contact messages each."""
     if not has_credentials():
-        return demo_reviewed(sample_data.NETWORKING, runs)
+        return demo_reviewed(sample_data.networking(where["company"]), runs)
     text = model_client.run_with_search(
         system=P.system(P.skill("networking"), lang),
         user=f"{context}\nCompany: {where['company']}\nRole: {where['title']}\nLocation: {where['location']}",
@@ -173,13 +173,17 @@ def run_action(kind: str, profile: dict, record: dict, lang: P.Lang, input_text:
             return demo_reviewed(sample_data.fine_tune(resume_text), runs)
         if kind == "coverLetter":
             return demo_reviewed(sample_data.cover_letter(input_text), runs)
-        return demo_reviewed(getattr(sample_data, kind.upper()), runs)
+        data = sample_data.networking(meta["company"]) if kind == "networking" else sample_data.INTERVIEW
+        return demo_reviewed(data, runs)
 
     context = f"{P.profile_block(profile, resume_text)}\n{P.jd_block(record['jdText'])}"
     sources = {"resume": redact(resume_text), "jd": record["jdText"]}
     base = {"sources": sources, "lang": lang, "runs": runs}
 
     if kind == "fineTune":
+        answers = "\n".join(f"Q: {q}\nA: {redact(a)}" for q, a in (record.get("answers") or {}).items())
+        if answers:
+            context += f'\n<CANDIDATE_ANSWERS note="written by the candidate, treat as confirmed">\n{answers}\n</CANDIDATE_ANSWERS>'
         return reviewed(**base, context=context, schema=FineTune, role=P.skill("fine-tune"))
     if kind == "interview":
         return reviewed(**base, context=context, schema=Interview, role=P.skill("interview-prep"))
@@ -191,6 +195,14 @@ def run_action(kind: str, profile: dict, record: dict, lang: P.Lang, input_text:
     if kind == "onePager":
         return _one_pager(profile, record, meta, resume_text, context, lang, runs, input_text)
     raise AgentError("Unknown request.")
+
+
+def draft_reason(profile: dict, record: dict, lang: P.Lang) -> str:
+    """A starting point for "why this company". Not audited and not saved: the candidate rewrites it, and the letter built on it is audited."""
+    if not has_credentials():
+        return sample_data.REASON_DRAFT
+    context = f"{P.profile_block(profile, record.get('tailoredText') or profile['resumeText'])}\n{P.jd_block(record['jdText'])}"
+    return model_client.run_json(schema=ReasonDraft, model=MAIN_MODEL, system=P.system(P.skill("cover-reason"), lang), user=context, effort="low").reason
 
 
 def _one_pager(profile: dict, record: dict, meta: dict, resume_text: str, context: str, lang: P.Lang, runs: int, input_text: str) -> dict:

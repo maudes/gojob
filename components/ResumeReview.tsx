@@ -107,8 +107,8 @@ export function ResumeReview(props: {
         <div className="why editbox" key={`e${c.find}`}>
           <textarea aria-label={t("Edit")} value={d.replace} onChange={(e) => set(c.find, { replace: e.target.value })} />
           <div className="row">
-            <button type="button" className="btn s p" onClick={() => set(c.find, { state: "accepted" })}>{t("Use my wording")}</button>
-            <button type="button" className="btn s" onClick={() => set(c.find, { state: "pending", replace: c.replace })}>{t("Cancel")}</button>
+            <button type="button" className="btn p" onClick={() => set(c.find, { state: "accepted" })}>{t("Use my wording")}</button>
+            <button type="button" className="btn" onClick={() => set(c.find, { state: "pending", replace: c.replace })}>{t("Cancel")}</button>
           </div>
         </div>
       );
@@ -145,12 +145,11 @@ export function ResumeReview(props: {
         <b>{pending} {t("changes to review")}</b>
         <span className="lg"><del>{t("removed")}</del> <ins>{t("added")}</ins></span>
         <span className="grow" />
-        {pending > 0 && <button type="button" className="btn s" onClick={() => all("accepted")}>{t("Accept all")}</button>}
-        {pending > 0 && <button type="button" className="btn s" onClick={() => all("rejected")}>{t("Reject all")}</button>}
-        <button type="button" className="btn s" onClick={() => download(`/api/export?${props.exportQuery}&format=docx`, toast)}>{t("Download .docx")}</button>
-        <button type="button" className="btn s" onClick={() => download(`/api/export?${props.exportQuery}&format=pdf`, toast)}>{t("Download PDF")}</button>
+        {pending > 0 && <button type="button" className="btn" onClick={() => all("accepted")}>{t("Accept all")}</button>}
+        {pending > 0 && <button type="button" className="btn" onClick={() => all("rejected")}>{t("Reject all")}</button>}
+        <button type="button" className="btn" onClick={() => download(`/api/export?${props.exportQuery}&format=docx`, toast)}>{t("Download .docx")}</button>
+        <button type="button" className="btn" onClick={() => download(`/api/export?${props.exportQuery}&format=pdf`, toast)}>{t("Download PDF")}</button>
       </div>
-      {props.changes.length > 0 && <p className="sub">{t("Copy a changed paragraph and paste it over the old one in your Google Doc. Bullets and skills lines copy without the bullet sign.")}</p>}
       <div className="paper">{lines.map(renderLine)}</div>
       {placed.loose.length > 0 && (
         <div className="plain">

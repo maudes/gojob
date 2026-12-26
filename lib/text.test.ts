@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyToText, diffOps, fill, tier, trackerTSV, TRACKER_COLUMNS, type DiffOp } from "./text.ts";
+import { applyToText, diffOps, fill, isProductLead, splitLabel, tier, trackerTSV, TRACKER_COLUMNS, type DiffOp } from "./text.ts";
 
 const shown = (ops: DiffOp[], hide: DiffOp["type"]) => ops.filter((o) => o.type !== hide).map((o) => o.text).join("");
 
@@ -92,4 +92,16 @@ test("accepted changes: applied in place, and a change that is not found is repo
 
 test("accepted changes: a dollar sign in the new text is kept as typed", () => {
   assert.equal(applyToText("Saved money", [{ find: "Saved money", replace: "Saved [$X] in year one" }]).text, "Saved [$X] in year one");
+});
+
+test("interview groups: the product lead's side, in English and 繁中", () => {
+  for (const who of ["Product lead", "Head of Product", "Director of Product", "Hiring manager", "產品主管", "產品總監", "用人主管"]) assert.equal(isProductLead(who), true, who);
+  for (const who of ["Engineering lead", "QA manager", "Peer PM", "Designer", "工程主管", "設計師", "同儕產品經理"]) assert.equal(isProductLead(who), false, who);
+});
+
+test("a label the model wrote in front of a sentence is split off it", () => {
+  assert.deepEqual(splitLabel("Confirmed: owned an API platform"), { label: "confirmed", text: "owned an API platform" });
+  assert.deepEqual(splitLabel("needs_confirmation: no Azure work"), { label: "needs_confirmation", text: "no Azure work" });
+  assert.deepEqual(splitLabel("Inference： 6+ years in platform"), { label: "inference", text: "6+ years in platform" });
+  assert.deepEqual(splitLabel("Confirmed users grew: 40%"), { label: null, text: "Confirmed users grew: 40%" });
 });

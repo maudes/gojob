@@ -37,7 +37,7 @@
 <line class="arr" x1="340" y1="160" x2="340" y2="178" marker-end="url(#arrow)"/>
 
 <g class="skills"><rect x="28" y="180" width="624" height="156" rx="10"/>
-<text class="th" x="340" y="198">Skills · 16 prompt files in backend/gojob/skills/</text>
+<text class="th" x="340" y="198">Skills · 17 prompt files in backend/gojob/skills/</text>
 <text class="ts" x="340" y="216">The task code reads the one file it names, on every call · nothing scans the folder</text>
 <text class="ts" x="340" y="232">Also here: shared rules (used by every role) and the auditor prompt (used by the audit gate)</text></g>
 

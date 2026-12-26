@@ -27,7 +27,7 @@ def scripted(schema):
     if schema is PanelScore:
         return _panel()
     if schema is JDAnalysis:
-        return JDAnalysis.model_validate(sample_data.JD_ANALYSIS)
+        return JDAnalysis.model_validate(sample_data.jd_analysis(""))
     raise AssertionError(schema)
 
 

@@ -32,6 +32,11 @@ class RunBody(Req):
     action: str | None = None
     input: str | None = None
     target: str | None = None
+    letter: str | None = None
+    answers: dict[str, str] | None = None
+    person: int | None = None
+    message: int | None = None
+    text: str | None = None
 
 
 class ResumeLinkBody(Req):
@@ -76,6 +81,9 @@ class FeedbackBody(Req):
 class ScoutSettingsBody(Req):
     regions: list[str] | None = None
     languages: list[str] | None = None
+    industries: list[str] | None = None
+    visa_support: bool | None = None
+    relocation: bool | None = None
     notes: str | None = None
 
 
@@ -108,6 +116,13 @@ class ScoutBody(Req):
     settings: ScoutSettingsBody | None = None
     job: ScoutJobBody | None = None
     company: ScoutCompanyBody | None = None
+    person: int | None = None
+    message: int | None = None
+    text: str | None = None
+    name: str | None = None
+    url: str | None = None
+    list: Literal["jobs", "companies"] | None = None
+    choice: Literal["watch", "skip"] | None = None
 
 
 class ScoutEditBody(ScoutJobBody, ScoutCompanyBody):

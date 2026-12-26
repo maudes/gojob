@@ -26,6 +26,7 @@ The header (`name`, `description`) follows the layout Claude Code uses for skill
 | `jd-match` | Matching assessment of one JD | | step 3 |
 | `fine-tune` | Tailor the resume to one JD as tracked changes | | step 3 |
 | `cover-letter` | Cover letter with a work authorisation sentence | | step 3 |
+| `cover-reason` | Drafts a reason for applying, only when asked | | step 3 |
 | `interview-prep` | Risk map and 12 to 14 deep interview questions | | step 3, feeds step 5 |
 | `networking` | Real people at a company plus two LinkedIn messages each | | step 3, step 2 |
 | `one-pager` | System rule for the company one-pager | `english`, `template` (the report prompt) | step 3 |

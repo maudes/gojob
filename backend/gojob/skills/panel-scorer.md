@@ -8,7 +8,7 @@ used-by: step 1 and step 3 scoring (three reviewers, then audited)
 {{lens}}
 
 Task: score the candidate from 0 to 100 against {{what}}
-Give a one sentence verdict, up to 3 strengths and up to 3 gaps. Each strength and gap carries a verbatim proof quote from the RESUME or the JD. Score independently and do not round to a comfortable number.
+Give a one sentence verdict, up to 3 strengths and up to 3 gaps. Each strength and gap carries a verbatim proof quote from the RESUME or the JD. Score independently and do not round to a comfortable number. Write the verdict, strengths and gaps as plain sentences: never start one with a label such as "Confirmed:", "Inference:" or "needs_confirmation:".
 
 ## part: ats
 

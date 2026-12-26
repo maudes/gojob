@@ -231,7 +231,7 @@ export const Networking = z.object({
       title: z.string(),
       profileUrl: z.string(),
       why: z.string(),
-      messages: z.array(z.object({ angle: z.string(), text: z.string() })),
+      messages: z.array(z.object({ angle: z.string(), text: z.string(), edited: z.string().optional() })),
     }),
   ),
   note: z.string(),
@@ -287,11 +287,13 @@ export type AnalysisRecord = {
   panel: (PanelScore & { reviewer: string })[];
   panelAudit?: AuditResult;
   gate: Gate;
+  /** The candidate's replies to the Fine tune questions, kept across rewrites. */
+  answers?: Record<string, string>;
   /** Set by the backend when honest tuning has run out for this JD. Null or absent while tuning can still help. */
   ceiling?: { reason: "no_evidence_left" | "score_plateau"; gain?: number } | null;
   actions: {
     fineTune?: Reviewed<FineTune>;
-    coverLetter?: Reviewed<CoverLetter>;
+    coverLetter?: Reviewed<CoverLetter> & { input?: string; edited?: string };
     interview?: Reviewed<Interview>;
     networking?: Reviewed<Networking>;
     onePager?: { html: string; runs: number; demo: boolean; generatedAt: string; audit?: AuditResult; meta?: RecordMeta };
@@ -421,9 +423,9 @@ export type CompanyOpenings = z.infer<typeof CompanyOpenings>;
 
 /** verified = the app opened the link itself and it read like an open job posting. */
 export type LinkStatus = "verified" | "unverified" | "sample";
-export type ScoutSettings = { regions: string[]; languages: string[]; notes: string };
+export type ScoutSettings = { regions: string[]; languages: string[]; industries: string[]; visaSupport: boolean; relocation: boolean; notes: string };
 
-export const WISH_DECISIONS = ["Deciding", "Will apply", "Applied", "Pass"] as const;
+export const WISH_DECISIONS = ["Unsure", "Want to apply", "Applied", "Pass"] as const; // "Applied" only comes from older data
 export type WishJob = {
   id: string;
   company: string;
@@ -437,11 +439,10 @@ export type WishJob = {
   decision: (typeof WISH_DECISIONS)[number];
   notes: string;
   savedAt: string;
-  lastChecked: string | null;
-  open: "open" | "unconfirmed" | null;
+  proof?: ScoutCompany["proof"]; // kept from the suggestion the job came from
 };
 
-export const COMPANY_STATUSES = ["Watching", "Reached out", "In conversation", "Paused"] as const;
+export const COMPANY_STATUSES = ["Not started", "Looking", "Contacted"] as const; // the search for a contact there
 export type WatchOpening = { title: string; location: string; url: string; fit: string; firstSeen: string; isNew: boolean; link: LinkStatus };
 export type WatchCompany = {
   id: string;
@@ -456,16 +457,26 @@ export type WatchCompany = {
   lastChecked: string | null;
   openings: WatchOpening[];
   openingsNote: string;
+  // Kept from the suggestion the company came from.
+  signal?: string;
+  signalUrl?: string;
+  label?: ScoutCompany["label"];
+  proof?: ScoutCompany["proof"];
   openingsAudit?: AuditResult;
   people?: Reviewed<Networking>;
 };
 
-export type ScoutRun = AuditResult & { output: ScoutReport; links: Record<string, LinkStatus>; dropped: number; at: string; runs: number; refreshes?: number };
+export type ScoutRun = AuditResult & { output: ScoutReport; links: Record<string, LinkStatus>; dropped: number; at: string; runs: number; refreshes?: number; settings?: ScoutSettings };
 export type ScoutData = {
   settings: ScoutSettings | null;
   report: ScoutRun | null;
   history: { at: string; headline: string; regions: { region: string; heat: string }[] }[];
   wishlist: WishJob[];
   companies: WatchCompany[];
+  rejected: string[];
+  // The latest search for each list; `report` is the market brief.
+  jobSearch: ScoutRun | null;
+  companySearch: ScoutRun | null;
+  rejectedJobs: string[];
 };
-export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [] };
+export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [], rejected: [], jobSearch: null, companySearch: null, rejectedJobs: [] };

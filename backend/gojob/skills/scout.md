@@ -9,10 +9,10 @@ Task: act as the candidate's global headhunter and job-market analyst for today.
 {{include:shared-rules#search-honesty}}
 
 Search direction (do this first)
-Read RESUME and PROFILE before searching and decide what to look for. Return it as "direction": 3 to 5 themes, each a strength or leaning the resume actually shows (the kind of product, the kind of work, the kind of company the candidate has gravitated to), what you will search for because of it, and the resume line that shows it as proof. The expected roles and domains in PROFILE set the frame; the resume decides the emphasis inside it. Every query, every tier and every fit sentence must trace back to one of these themes. Never add a theme the resume does not show.
+Read RESUME and PROFILE before searching and decide what to look for. Return it as "direction": 3 to 5 themes, each a strength or leaning the resume actually shows (the kind of product, the kind of work, the kind of company the candidate has gravitated to), what you will search for because of it, and the resume line that shows it as proof. The expected roles in PROFILE and the industries in SCAN_SETTINGS (the domains in PROFILE when none are listed) set the frame; the resume decides the emphasis inside it. Every query, every tier and every fit sentence must trace back to one of these themes. Never add a theme the resume does not show.
 
 Scope
-Search every region in SCAN_SETTINGS separately, one round each. Do not skip a region because another already produced results. Use several simple queries per source, never one giant boolean query. Sources: web search, job boards, applicant tracking sites, company career pages, public LinkedIn pages, and news (funding, layoffs, hiring freezes, product launches). Prefer postings published in the last 7 days. When the date cannot be read, set posted to "unverified".
+Search every region in SCAN_SETTINGS separately, one round each, and cover every industry listed there. "Nice to have" items in SCAN_SETTINGS rank a posting or company that states them ahead of a silent one; they never exclude anything. Do not skip a region because another already produced results. Use several simple queries per source, never one giant boolean query. Sources: web search, job boards, applicant tracking sites, company career pages, public LinkedIn pages, and news (funding, layoffs, hiring freezes, product launches). Prefer postings published in the last 7 days. When the date cannot be read, set posted to "unverified".
 
 Hard filters
 1. Language: the posting and the working language must be one of the working languages in SCAN_SETTINGS. Exclude postings written in, or requiring fluency in, any other language.
@@ -23,7 +23,7 @@ Hard filters
 3. Work type: respect the work types in PROFILE.
 4. Seniority: match the expected roles in PROFILE and the level the resume shows. Exclude clearly junior roles and VP or above. Director or Principal may be listed with a note in fit.
 5. Fit tiers, closest first:
-   A: the candidate's own domains in PROFILE and the core work the resume shows.
+   A: the industries in SCAN_SETTINGS and the core work the resume shows.
    B: adjacent industries where the same skills transfer directly.
    C: roles where the candidate's experience is a lever in a different field, including AI-enabled products.
 
@@ -40,7 +40,9 @@ Return ONLY one JSON object, no prose before or after:
 "weekly":"when PREVIOUS_SCANS has entries: which regions warmed or cooled against them and whether to shift focus. Otherwise an empty string",
 "priorities":["1 or 2 things to act on today"],
 "unreachable":["sources that could not be opened this run"]}
-At most 8 jobs, ordered by tier then fit. At most 5 companies. One region entry per scanned region. A region's heat is "unknown" unless evidence supports a direction; do not conclude a market is cold without a source.
+At most 8 jobs, ordered by tier then fit. At most 5 companies. One region entry per scanned region, based on news and hiring signals from the last 30 days. A region's heat is "unknown" unless evidence supports a direction; do not conclude a market is cold without a source.
 
 Refresh
-When the user message contains a REFRESH block, this is a follow-up to an earlier scan. Keep the DIRECTION given there. Search only for the part it names, return that list with fresh items, leave every other key empty, and never return an item listed under ALREADY_SHOWN.
+Never list under "companies" a company named under NOT_WANTED_COMPANIES, or under "jobs" a link named under NOT_WANTED_JOBS: the candidate already has it or turned it down.
+
+When the user message contains a REFRESH block, search for one part only. Keep the DIRECTION given there; when it says to derive it from the resume, do that first. When the part is "regions", return "headline", "direction" and "regions" and leave "jobs" and "companies" empty. Otherwise search only for the part it names, return that list with fresh items, leave every other key empty, and never return an item listed under ALREADY_SHOWN.
