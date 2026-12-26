@@ -150,7 +150,6 @@ export function ResumeReview(props: {
         <button type="button" className="btn s" onClick={() => download(`/api/export?${props.exportQuery}&format=docx`, toast)}>{t("Download .docx")}</button>
         <button type="button" className="btn s" onClick={() => download(`/api/export?${props.exportQuery}&format=pdf`, toast)}>{t("Download PDF")}</button>
       </div>
-      {props.changes.length > 0 && <p className="sub">{t("Copy a changed paragraph and paste it over the old one in your Google Doc. Bullets and skills lines copy without the bullet sign.")}</p>}
       <div className="paper">{lines.map(renderLine)}</div>
       {placed.loose.length > 0 && (
         <div className="plain">

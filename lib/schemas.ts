@@ -231,7 +231,7 @@ export const Networking = z.object({
       title: z.string(),
       profileUrl: z.string(),
       why: z.string(),
-      messages: z.array(z.object({ angle: z.string(), text: z.string() })),
+      messages: z.array(z.object({ angle: z.string(), text: z.string(), edited: z.string().optional() })),
     }),
   ),
   note: z.string(),
@@ -287,11 +287,13 @@ export type AnalysisRecord = {
   panel: (PanelScore & { reviewer: string })[];
   panelAudit?: AuditResult;
   gate: Gate;
+  /** The candidate's replies to the Fine tune questions, kept across rewrites. */
+  answers?: Record<string, string>;
   /** Set by the backend when honest tuning has run out for this JD. Null or absent while tuning can still help. */
   ceiling?: { reason: "no_evidence_left" | "score_plateau"; gain?: number } | null;
   actions: {
     fineTune?: Reviewed<FineTune>;
-    coverLetter?: Reviewed<CoverLetter>;
+    coverLetter?: Reviewed<CoverLetter> & { input?: string; edited?: string };
     interview?: Reviewed<Interview>;
     networking?: Reviewed<Networking>;
     onePager?: { html: string; runs: number; demo: boolean; generatedAt: string; audit?: AuditResult; meta?: RecordMeta };

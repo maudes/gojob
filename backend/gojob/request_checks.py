@@ -32,6 +32,11 @@ class RunBody(Req):
     action: str | None = None
     input: str | None = None
     target: str | None = None
+    letter: str | None = None
+    answers: dict[str, str] | None = None
+    person: int | None = None
+    message: int | None = None
+    text: str | None = None
 
 
 class ResumeLinkBody(Req):
@@ -108,6 +113,9 @@ class ScoutBody(Req):
     settings: ScoutSettingsBody | None = None
     job: ScoutJobBody | None = None
     company: ScoutCompanyBody | None = None
+    person: int | None = None
+    message: int | None = None
+    text: str | None = None
 
 
 class ScoutEditBody(ScoutJobBody, ScoutCompanyBody):

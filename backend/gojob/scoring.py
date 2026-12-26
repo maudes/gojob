@@ -79,6 +79,8 @@ def fit_ceiling(record: dict, profile_resume: str) -> dict | None:
     if resume != record.get("assessedText") or record["gate"]["green"]:
         return None
     fine_tune = (record.get("actions") or {}).get("fineTune")
+    if record.get("answers") and record["answers"] != (fine_tune or {}).get("answers"):
+        return None  # new facts from the candidate, so tuning can help again
     if fine_tune and fine_tune.get("basedOn") == text_key(resume) and fine_tune.get("evidenceBacked", 1) == 0:
         return {"reason": "no_evidence_left"}
     history = record.get("history") or []

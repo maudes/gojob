@@ -125,6 +125,9 @@ def fine_tune(resume: str) -> dict:
     }
 
 
+REASON_DRAFT = "(Sample draft. A real run writes two or three sentences from your resume and this JD for you to rewrite.)"
+
+
 def cover_letter(story: str) -> dict:
     if len(story.strip()) < 40:
         return {

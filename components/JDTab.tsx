@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ActionKind, AnalysisRecord, TrackerRow } from "@/lib/schemas";
-import { fill, tier, today, trackerTSV } from "@/lib/text";
+import { fill, tier, today, trackerTSV, isProductLead } from "@/lib/text";
 import { PeopleList } from "./People";
 import { ResumeReview, type Accepted } from "./ResumeReview";
-import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, saveBlob, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, ReviewFlag, saveBlob, send, useApp, useUrlState, Working } from "./ui";
 
 const TABS: [ActionKind, string][] = [
   ["fineTune", "Fine tune"],
@@ -15,8 +15,8 @@ const TABS: [ActionKind, string][] = [
   ["networking", "Networking"],
 ];
 const TIER = { apply: ["dot on", "Apply now"], tune: ["dot mid", "Fine-tune first, then re-assess"], risky: ["dot", "Risky. Suggest not applying"] } as const;
-const VERDICT = { green: "good", mint: "good", yellow: "warn", orange: "warn", red: "bad" } as const;
 const FIT = { ok: "good", risk: "bad", unknown: "warn" } as const;
+const FIT_ITEM = { region: "Region", sponsorship: "Sponsorship", work_mode: "Work type", full_time: "Full time", role: "Role", domain: "Domain" } as const;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
 export function JDTab() {
@@ -29,7 +29,11 @@ export function JDTab() {
   const record = state.analyses.find((a) => a.id === selected) ?? null;
 
   return (
-    <div className="layout">
+    <div className="layout jobs">
+      <select className="pick" aria-label={t("Target JD")} value={record?.id ?? ""} onChange={(e) => setSelected(e.target.value || null)}>
+        <option value="">+ {t("New JD")}</option>
+        {state.analyses.map((a) => <option key={a.id} value={a.id}>{a.analysis.output.meta.company || t("Untitled")} · {a.analysis.output.meta.title} · {a.gate.average.toFixed(1)}</option>)}
+      </select>
       <div className="side">
         <button type="button" className="entry" aria-current={record == null} onClick={() => setSelected(null)}>
           <span className="t1">+ {t("New JD")}</span>
@@ -37,7 +41,8 @@ export function JDTab() {
         {state.analyses.map((a) => (
           <button type="button" key={a.id} className="entry" aria-current={a.id === selected} onClick={() => setSelected(a.id)}>
             <span className="t1">{a.analysis.output.meta.company || t("Untitled")}</span>
-            <span className="sub">{a.gate.average.toFixed(1)} · {a.analysis.output.meta.title}</span>
+            <span className="sub">{a.analysis.output.meta.title}</span>
+            <span className="sub">{a.gate.average.toFixed(1)}</span>
           </button>
         ))}
       </div>
@@ -92,7 +97,7 @@ function NewJD({ onDone }: { onDone: (id: string) => void }) {
       </div>
       {fallback && <p className="note">{t("This page could not be read. Paste the job description above, then run the analysis again.")}</p>}
       <div className="row">
-        <Btn primary busyKey="analyze" disabled={!state.profile.savedAt || (!url.trim() && text.trim().length < 300)} onClick={analyse}>{t("Analysis")}</Btn>
+        <Btn primary busyKey="analyze" disabled={!state.profile.savedAt || (!url.trim() && text.trim().length < 300)} onClick={analyse}>{t("Analyze")}</Btn>
       </div>
       <Working busyKey="analyze" />
     </div>
@@ -104,7 +109,7 @@ function NewJD({ onDone }: { onDone: (id: string) => void }) {
 function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () => void }) {
   const app = useApp();
   const { state, t, run, lang, putRecord, patch, toast, go } = app;
-  const [tab, setTab] = useState<ActionKind | "assessment">("assessment");
+  const [tab, setTab] = useUrlState<ActionKind | "assessment">("jd", "assessment", ["assessment", ...TABS.map(([id]) => id)]);
   const fileRef = useRef<HTMLInputElement>(null);
   const a = record.analysis.output;
   const failed = record.analysis.quoteCheck.failed;
@@ -167,16 +172,16 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
 
   return (
     <>
-      <div className="pills" role="tablist" style={{ justifySelf: "start" }}>
+      <div className="pills subtabs" role="tablist">
         {[["assessment", "Matching assessment"] as const, ...TABS].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(label)}</button>)}
       </div>
       <div className="card" hidden={tab !== "assessment"}>
-        <div className="row">
+        <div className="row head">
           <div className="grow">
             <h2>{a.meta.title || t("Untitled")}</h2>
             <p className="sub">
-              {[a.meta.company, a.meta.location].filter(Boolean).join(" · ")}
-              {record.jdUrl && <> · <a href={record.jdUrl} target="_blank" rel="noopener noreferrer">{t("Job link")}</a></>}
+              {[a.meta.company, a.meta.location].filter(Boolean).join(", ")}
+              {record.jdUrl && <> <a href={record.jdUrl} target="_blank" rel="noopener noreferrer">{t("Job link")}</a></>}
             </p>
           </div>
           <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadRevised(f); e.target.value = ""; }} />
@@ -186,7 +191,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           ) : (
             <RetryButton runs={record.analysis.runs} feature="jd-assessment" busyKey="reassess" onRetry={reassess} />
           )}
-          <Btn primary busyKey="log" onClick={logApplication}>{t("Log application")}</Btn>
+          <Btn primary={!changed} busyKey="log" onClick={logApplication}>{t("Log application")}</Btn>
         </div>
         <Working busyKey="reassess" />
         {changed && <p className="note info">{t("The resume for this JD changed since the last assessment. Re-assess to update everything below.")}</p>}
@@ -194,59 +199,59 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
         <div className="gate">
           <div className="big">{record.gate.average.toFixed(1)}</div>
           <div className="grow">
-            <div className="light"><span className={dotClass} />{t(tierLabel)}</div>
-            <div className="sub">{fill(t("Apply: average ≥ {average} and every reviewer ≥ {min} · fine-tune and re-assess: average {tuneFrom} or more · below {tuneFrom} risky, suggest not applying"), state.config.thresholds.jd)}</div>
+            <div className="light" title={fill(t("Apply: average of {average} or more, every reviewer {min} or more. Fine-tune and re-assess: average {tuneFrom} or more. Below {tuneFrom}: risky, suggest not applying."), state.config.thresholds.jd)}><span className={dotClass} />{t(tierLabel)}</div>
+            <ReviewFlag reviews={[record.analysis, record.panelAudit]} />
+            <p>{a.strategy.instruction}</p>
             <div className="sub">
-              {t("Assessment history")}: {record.history.map((h, i) => `v${i + 1} ${h.average.toFixed(1)}`).join(" → ")}
-              {record.history.length > 1 && ` (${delta >= 0 ? "+" : ""}${delta.toFixed(1)})`}
+              {t("ATS after revisions")}: {Math.round(a.projectedAts.score)}%
+              {record.history.length > 1 && <>. {t("Assessment history")}: {record.history.map((h, i) => `v${i + 1} ${h.average.toFixed(1)}`).join(", ")} ({delta >= 0 ? "+" : ""}{delta.toFixed(1)})</>}
             </div>
           </div>
         </div>
         <Reviewers panel={record.panel} />
-        {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
-        <p className="sub">{a.companyContext}</p>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("Metric")}</th><th>{t("Assessment")}</th><th>{t("Basis")}</th></tr></thead>
-            <tbody>
-              <tr><td>{t("Strategy verdict")}</td><td><span className={`badge ${VERDICT[a.strategy.verdict]}`}>{a.strategy.verdict}</span></td><td>{a.strategy.instruction}</td></tr>
-              <tr><td>{t("Current ATS match")}</td><td className="n">{Math.round(a.atsMatch.score)}%</td><td>{a.atsMatch.basis}</td></tr>
-              <tr><td>{t("Recruiter interview probability")}</td><td className="n">{Math.round(a.recruiterProbability.score)}%</td><td>{a.recruiterProbability.basis}</td></tr>
-              <tr><td>{t("Projected ATS after revisions")}</td><td className="n">{Math.round(a.projectedAts.score)}%</td><td>{a.projectedAts.basis}</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Label")}</th><th>{t("Note")}</th></tr></thead>
-            <tbody>
-              {a.requirements.map((r, i) => (
-                <tr key={i}><td><Quote e={r.requirement} failed={failed} /></td><td><Quote e={r.evidence} failed={failed} /></td><td><LabelBadge label={r.label} /></td><td>{r.note}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("Missing keyword")}</th><th>{t("Where to add")}</th><th>{t("Why")}</th><th>{t("Label")}</th></tr></thead>
-            <tbody>
-              {a.missingKeywords.map((k) => (
-                <tr key={k.keyword}><td><b>{k.keyword}</b></td><td>{k.whereToAdd}</td><td>{k.reason}</td><td><LabelBadge label={k.label} /></td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
         <div className="row sub">
           <b>{t("Profile fit")}</b>
-          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{f.item.replace("_", " ")} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
+          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
         </div>
-        <AuditBox r={record.analysis} title="Review of the assessment" />
+        <h3>{t("To fix")}</h3>
+        <div className="tw">
+          <table>
+            <thead><tr><th>{t("Item")}</th><th>{t("What to do")}</th><th>{t("Label")}</th></tr></thead>
+            <tbody>
+              {a.missingKeywords.map((k) => (
+                <tr key={k.keyword}><td><b>{k.keyword}</b></td><td>{k.whereToAdd}: {k.reason}</td><td><LabelBadge label={k.label} /></td></tr>
+              ))}
+              {a.requirements.filter((r) => r.label !== "confirmed").map((r, i) => (
+                <tr key={i}><td><Quote bare e={r.requirement} failed={failed} /></td><td>{r.note}</td><td><LabelBadge label={r.label} /></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details open={failed.length > 0}>
+          <summary>{t("JD requirements and your evidence")} (✓ {a.requirements.filter((r) => r.label === "confirmed").length}/{a.requirements.length})</summary>
+          <p className="sub">{a.companyContext}</p>
+          <div className="tw">
+            <table>
+              <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Label")}</th></tr></thead>
+              <tbody>
+                {a.requirements.map((r, i) => (
+                  <tr key={i}><td><Quote bare e={r.requirement} failed={failed} /></td><td><Quote bare e={r.evidence} failed={failed} /></td><td><LabelBadge label={r.label} /></td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details>
+          <summary>{t("Fidelity review")} ({new Set([...(record.panelAudit?.audits ?? []), ...record.analysis.audits].flatMap((x) => x.issues)).size} {t("flagged")})</summary>
+          {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
+          <AuditBox r={record.analysis} title="Review of the assessment" />
+        </details>
         <div><button type="button" className="btn s" onClick={remove}>{t("Delete this analysis")}</button></div>
       </div>
 
       {tab !== "assessment" && (
         <div className="card">
-          <h2>{a.meta.company ? `${a.meta.company} · ` : ""}{t(TABS.find(([id]) => id === tab)![1])}</h2>
+          <div><h2>{t(TABS.find(([id]) => id === tab)![1])}</h2><p className="sub">{a.meta.company}</p></div>
           <FollowUp key={tab} record={record} kind={tab} resume={resume} onReassess={reassess} changed={changed} />
         </div>
       )}
@@ -265,15 +270,23 @@ function ceilingText(c: NonNullable<AnalysisRecord["ceiling"]>, t: (s: string) =
 }
 
 function FollowUp({ record, kind, resume, onReassess, changed }: { record: AnalysisRecord; kind: ActionKind; resume: string; onReassess: () => void; changed: boolean }) {
-  const { t, run, lang, putRecord, toast } = useApp();
-  const [input, setInput] = useState("");
+  const { t, run, lang, putRecord, toast, state, patch } = useApp();
+  const [input, setInput] = useState(kind === "coverLetter" ? (record.actions.coverLetter?.input ?? "") : "");
+  const [edit, setEdit] = useState<string | null>(null);
+  const [drafted, setDrafted] = useState(false);
+  const [askRewrite, setAskRewrite] = useState(false);
+  const [allOpen, setAllOpen] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>(record.answers ?? {});
   const busyKey = `action-${kind}`;
   const generate = () =>
     run(busyKey, async () => {
       const r = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "action", lang, id: record.id, action: kind, input });
       putRecord(r.record);
+      setEdit(null);
+      setDrafted(false);
+      setAskRewrite(false);
     });
-  const retry = (runs: number) => <RetryButton runs={runs} feature={kind} busyKey={busyKey} onRetry={generate} label="Retry this tab only" />;
+  const retry = (r: { runs: number; demo: boolean }) => <RetryButton runs={r.runs} demo={r.demo} feature={kind} busyKey={busyKey} onRetry={generate} />;
   const start = (label: string, hint: string) => (
     <div className="plain">
       <div className="row"><Btn primary busyKey={busyKey} onClick={generate}>{t(label)}</Btn><span className="sub">{t(hint)}</span></div>
@@ -292,19 +305,57 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         toast(res.missedInFile.length ? t("Saved. Some changes could not be placed in the original file; check the download.") : t("Saved to the resume for this JD. Re-assess to see whether the score improved."));
       });
     const o = r.output;
+    const ask = o.additions.filter((x) => x.label === "needs_confirmation");
+    // A rewrite stops asking what was answered, so saved answers keep their own place in the list.
+    const questions = [...new Set([...ask.map((x) => x.suggestion), ...Object.keys(record.answers ?? {})])];
+    const saveAnswers = async () => {
+      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "saveAnswers", id: record.id, answers });
+      putRecord(res.record);
+    };
+    const retune = () =>
+      run(busyKey, async () => {
+        await saveAnswers();
+        const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "action", lang, id: record.id, action: kind });
+        putRecord(res.record);
+      });
+    // Without a key a new run only makes sample text, which must not replace a real result.
+    const wouldLoseReal = !state.config.live && !r.demo;
+    const extra = o.additions.filter((x) => x.label !== "needs_confirmation");
+    const addition = (x: (typeof o.additions)[number], i: number) => <p key={i}><LabelBadge label={x.label} /> {x.suggestion} <span className="sub">{x.basis}</span></p>;
     return (
       <div className="plain">
-        <div className="row"><b>{t("Headline tags")}</b>{o.headlineTags.map((x) => <span className="chip" key={x}>{x}</span>)}<span className="grow" />{record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r.runs)}</div>
-        <Working busyKey={busyKey} />
-        <p className="sub">{t("The full resume tailored to this JD. Accept, reject or edit each change, then re-assess to see whether the score improved.")}</p>
-        <ResumeReview text={resume} changes={o.changes} exportQuery={`scope=jd&id=${record.id}`} busyKey="apply-jd" onApply={applyChanges} />
         <div className="row">
-          <Btn primary={changed} busyKey="reassess" disabled={!changed} onClick={onReassess}>{t("Re-assess with this resume")}</Btn>
-          <span className="sub">{t("Re-runs the whole assessment above: score, three reviewers, table, proof and fidelity review. Never limited after a resume change.")}</span>
+          {!r.demo && !r.approved && <span className="badge bad">{t("Failed the fidelity review. Check the flagged items before accepting.")}</span>}
+          <span className="grow" />
+          {record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r)}
         </div>
-        {o.bulletOrder.length > 0 && (
+        <Working busyKey={busyKey} />
+        {questions.length > 0 && (
           <div className="it">
-            <h3>{t("Suggested bullet order")}</h3>
+            <h3>{t("Answer first")}</h3>
+            {questions.map((q, i) => (
+              <div className="f" key={q}>
+                <label htmlFor={`answer-${i}`}>{q}</label>
+                {ask.find((x) => x.suggestion === q) && <small>{ask.find((x) => x.suggestion === q)!.basis}</small>}
+                <textarea id={`answer-${i}`} rows={2} style={{ minHeight: 0 }} placeholder={t("Leave empty if you have not done this.")} value={answers[q] ?? ""} onChange={(e) => setAnswers({ ...answers, [q]: e.target.value })} />
+              </div>
+            ))}
+            <div className="row">
+              <Btn busyKey="save-answers" onClick={() => run("save-answers", async () => { await saveAnswers(); toast(t("Saved")); })}>{t("Save answers")}</Btn>
+              <Btn primary={!wouldLoseReal} busyKey={busyKey} disabled={wouldLoseReal || !Object.values(answers).some((a) => a.trim())} onClick={retune}>{t("Fine-tune again with my answers")}</Btn>
+            </div>
+            {wouldLoseReal && <p className="sub">{t("No API key: save your answers now and fine-tune again once a key is set.")}</p>}
+          </div>
+        )}
+        <ResumeReview text={resume} changes={o.changes} exportQuery={`scope=jd&id=${record.id}`} busyKey="apply-jd" onApply={applyChanges} />
+        {changed && <div className="row"><Btn primary busyKey="reassess" onClick={onReassess}>{t("Re-assess with this resume")}</Btn></div>}
+        <details>
+          <summary>{t("Headline tags")}</summary>
+          <div className="row" style={{ marginTop: 8 }}>{o.headlineTags.map((x) => <span className="chip" key={x}>{x}</span>)}</div>
+        </details>
+        {o.bulletOrder.length > 0 && (
+          <details>
+            <summary>{t("Suggested bullet order")}</summary>
             {o.bulletOrder.map((b) => (
               <div key={b.section}>
                 <p><b>{b.section}</b> <span className="sub">{b.reason}</span></p>
@@ -312,15 +363,18 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
                 {b.drop.length > 0 && <p className="sub">{t("Consider dropping")}: {b.drop.join(" / ")}</p>}
               </div>
             ))}
-          </div>
+          </details>
         )}
-        {o.additions.length > 0 && (
-          <div className="it">
-            <h3>{t("Skills and side projects to add")}</h3>
-            {o.additions.map((x, i) => <p key={i}><LabelBadge label={x.label} /> {x.suggestion} <span className="sub">{x.basis}</span></p>)}
-          </div>
+        {extra.length > 0 && (
+          <details>
+            <summary>{t("Skills and side projects to add")} ({extra.length})</summary>
+            {extra.map(addition)}
+          </details>
         )}
-        <AuditBox r={r} />
+        <details>
+          <summary>{t("Fidelity review")}</summary>
+          <AuditBox r={r} />
+        </details>
       </div>
     );
   }
@@ -328,45 +382,88 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (kind === "coverLetter") {
     const r = record.actions.coverLetter;
     const o = r?.output;
+    const saved = o && !o.needsStory ? (r?.edited ?? o.letter) : "";
+    const letter = edit ?? saved;
+    const dirty = edit !== null && edit !== saved;
+    const draftReason = () =>
+      run("draft-reason", async () => {
+        const res = await send<{ draft: string }>("POST", "/api/run", { kind: "draftReason", lang, id: record.id });
+        setInput(res.draft);
+        setDrafted(true);
+      });
+    const save = () =>
+      run("save-letter", async () => {
+        const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "editLetter", id: record.id, letter });
+        putRecord(res.record);
+        setEdit(null);
+        toast(t("Saved"));
+      });
+    const open = o?.factCheck.filter((f) => f.label !== "confirmed") ?? [];
+    const claims = (list: NonNullable<typeof o>["factCheck"]) => (
+      <div className="tw">
+        <table>
+          <thead><tr><th>{t("Claim in the letter")}</th><th>{t("Label")}</th><th>{t("Source")}</th></tr></thead>
+          <tbody>{list.map((f, i) => <tr key={i}><td>{f.claim}</td><td><LabelBadge label={f.label} /></td><td>{f.proof.source === "profile" ? f.proof.quote : <Quote e={f.proof} failed={r?.quoteCheck.failed} />}</td></tr>)}</tbody>
+        </table>
+      </div>
+    );
     return (
       <div className="plain">
-        {o && (
-          <div className="it">
-            <h3>{t("Step 1 · What this role needs")}</h3>
-            <p><LabelBadge label={o.coreProblem.label} /> <b>{t("Core problem")}</b>: {o.coreProblem.text}</p>
+        {o && <p className="sub"><LabelBadge label={o.coreProblem.label} /> <b>{t("Core problem")}</b>: {o.coreProblem.text}</p>}
+        <div className="f">
+          <label htmlFor="cover-story">{t("Why this company and this role?")}</label>
+          <textarea id="cover-story" style={{ minHeight: 110 }} placeholder={o?.needsStory ? o.storyRequest : t("Share a real reason or experience in your own words. The letter opens with it.")} value={input} onChange={(e) => setInput(e.target.value)} />
+        </div>
+        {drafted && <p className="note">{t("AI draft from your resume. Change it into your own words before writing.")}</p>}
+        <div className="row">
+          {saved && r ? (
+            <RetryButton runs={r.runs} demo={r.demo} feature={kind} busyKey={busyKey} onRetry={() => (dirty || r.edited ? setAskRewrite(true) : generate())} label="Rewrite" disabled={!input.trim()} quiet={dirty} />
+          ) : (
+            <Btn primary busyKey={busyKey} disabled={!input.trim()} onClick={generate}>{t("Write cover letter")}</Btn>
+          )}
+          {!input.trim() && <Btn busyKey="draft-reason" onClick={draftReason}>{t("Draft an opening for me")}</Btn>}
+        </div>
+        {askRewrite && (
+          <div className="dlg" onKeyDown={(e) => e.key === "Escape" && setAskRewrite(false)}>
+            <div role="dialog" aria-modal="true" aria-label={t("Replace your edited letter?")}>
+              <h2>{t("Replace your edited letter?")}</h2>
+              <p>{t("Rewriting replaces the letter you edited.")}</p>
+              <div className="row">
+                <button type="button" className="btn p" autoFocus onClick={() => { setAskRewrite(false); generate(); }}>{t("Rewrite anyway")}</button>
+                <button type="button" className="btn" onClick={() => setAskRewrite(false)}>{t("Cancel")}</button>
+              </div>
+            </div>
           </div>
         )}
-        <div className="it">
-          <h3>{t("Step 2 · Your reason")}</h3>
-          <div className="f">
-            <label htmlFor="cover-story">{t("Why this company and this role?")}</label>
-            <textarea id="cover-story" style={{ minHeight: 110 }} placeholder={t("Your view of the company and your reason for applying, in your own words. The letter opens with it.")} value={input} onChange={(e) => setInput(e.target.value)} />
-          </div>
-          <div className="row">
-            <Btn primary busyKey={busyKey} onClick={generate}>{t("Write cover letter")}</Btn>
-            {r && retry(r.runs)}
-          </div>
-          <Working busyKey={busyKey} />
-          {o?.needsStory && <p className="note">{o.storyRequest}</p>}
-        </div>
-        {o && !o.needsStory && r && (
+        <Working busyKey={busyKey} />
+        <Working busyKey="draft-reason" />
+        {saved && r && (
           <div className="it">
+            {!r.demo && !r.approved && <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before sending.")}</span></div>}
             <div className="row">
-              <h3 className="grow">{t("Step 3 · Draft letter")}</h3>
-              <span className="sub">{words(o.letter)} {t("words")}</span>
-              <button type="button" className="btn s" onClick={async () => toast(t((await copy(o.letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
-              <button type="button" className="btn s" onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
-              <button type="button" className="btn s" onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
+              <h3 className="grow">{t("Draft letter")}</h3>
+              <span className="sub">{words(letter)} {t("words")}</span>
+              {dirty && <Btn primary small busyKey="save-letter" onClick={save}>{t("Save changes")}</Btn>}
+              <button type="button" className="btn s" onClick={async () => toast(t((await copy(letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
+              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
+              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
             </div>
-            <div className="paper msg">{o.letter}</div>
-            <h3>{t("Fact-check before sending")}</h3>
-            <div className="tw">
-              <table>
-                <thead><tr><th>{t("Claim in the letter")}</th><th>{t("Label")}</th><th>{t("Source")}</th></tr></thead>
-                <tbody>{o.factCheck.map((f, i) => <tr key={i}><td>{f.claim}</td><td><LabelBadge label={f.label} /></td><td>{f.proof.source === "profile" ? f.proof.quote : <Quote e={f.proof} failed={r.quoteCheck.failed} />}</td></tr>)}</tbody>
-              </table>
-            </div>
-            <AuditBox r={r} />
+            {r.edited && <p className="sub">{t("Edited by you. The fact-check below covers the original text only.")}</p>}
+            <textarea className="paper msg" aria-label={t("Draft letter")} rows={letter.split("\n").length + 4} style={{ fieldSizing: "content" }} value={letter} onChange={(e) => setEdit(e.target.value)} />
+            {open.length > 0 && (
+              <>
+                <h3>{t("Fact-check before sending")}</h3>
+                {claims(open)}
+              </>
+            )}
+            <details>
+              <summary>{t("All claims")} (✓ {o!.factCheck.length - open.length}/{o!.factCheck.length})</summary>
+              {claims(o!.factCheck)}
+            </details>
+            <details>
+              <summary>{t("Fidelity review")}</summary>
+              <AuditBox r={r} />
+            </details>
           </div>
         )}
       </div>
@@ -378,19 +475,33 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
     if (!r) return start("Prepare interview questions", "At least 12 in-depth questions from the product lead and the team, with the key points expected.");
     const groups = new Map<string, typeof r.output.questions>();
     for (const q of r.output.questions) {
-      const key = /lead|head|manager|director|vp/i.test(q.interviewer) ? "Product lead interview" : "Team interview";
+      const key = isProductLead(q.interviewer) ? "Product lead interview" : "Team interview";
       groups.set(key, [...(groups.get(key) ?? []), q]);
     }
+    const unproven = r.output.questions.filter((q) => !q.evidence.quote.trim()).length;
+    const toggleAll = () => {
+      document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = !allOpen));
+      setAllOpen(!allOpen);
+    };
     let n = 0;
     return (
       <div className="plain" id="iv">
+        {!r.demo && !r.approved && <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this.")}</span></div>}
         <div className="row">
-          <span className="sub grow">{t("Tap a card to see what a strong answer contains")}</span>
-          <button type="button" className="btn s" onClick={() => document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = true))}>{t("Open all")}</button>
-          <button type="button" className="btn s" onClick={() => document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = false))}>{t("Close all")}</button>
-          {retry(r.runs)}
+          <span className="grow">{unproven > 0 && <span className="badge bad">{fill(t("{n} of {total} questions have no resume evidence"), { n: unproven, total: r.output.questions.length })}</span>}</span>
+          <button type="button" className="btn s" onClick={toggleAll}>{t(allOpen ? "Close all" : "Open all")}</button>
+          {retry(r)}
         </div>
         <Working busyKey={busyKey} />
+        <details>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("Risk map")}</summary>
+          <div className="tw" style={{ marginTop: 8 }}>
+            <table>
+              <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Likely question")}</th><th>{t("Risk")}</th><th>{t("Preparation")}</th></tr></thead>
+              <tbody>{r.output.riskMap.map((x, i) => <tr key={i}><td><Quote bare e={x.requirement} failed={r.quoteCheck.failed} /></td><td><Quote bare e={x.evidence} failed={r.quoteCheck.failed} /></td><td>{x.likelyQuestion}</td><td>{x.risk}</td><td>{x.preparation}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
         {[...groups].map(([group, qs]) => (
           <div className="plain" key={group}>
             <div className="grp">{t(group)}</div>
@@ -398,16 +509,19 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
               {qs.map((q) => (
                 <details className="qcard" key={q.question}>
                   <summary>
-                    <span className="row"><span className="num">Q{++n}</span><span className="badge">{q.interviewer}</span></span>
+                    <span className="num">Q{++n}</span>
                     <span className="qq">{q.question}</span>
-                    <span className="hint">{t("Show key points")} ▾</span>
+                    <span className="row">
+                      {group === "Team interview" && <span className="sub">{q.interviewer}</span>}
+                      {!q.evidence.quote.trim() && <span className="badge bad">{t("No evidence")}</span>}
+                    </span>
                   </summary>
                   <div className="back">
+                    <b>{t("Your evidence")}</b>
+                    {q.evidence.quote.trim() ? <Quote bare e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub">{t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
                     <b>{t("Key elements expected")}</b>
                     <ul>{q.keyElements.map((k) => <li key={k}>{k}</li>)}</ul>
                     <p className="sub"><b>{t("Must prove")}</b>: {q.mustProve}</p>
-                    <b>{t("Your evidence")}</b>
-                    {q.evidence.quote.trim() ? <Quote e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub"><span className="badge bad">{t("Needs confirmation")}</span> {t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
                     <p className="sub"><b>{t("Likely concern")}</b>: {q.concern}</p>
                   </div>
                 </details>
@@ -416,15 +530,9 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
           </div>
         ))}
         <details>
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("Risk map")}</summary>
-          <div className="tw" style={{ marginTop: 8 }}>
-            <table>
-              <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Likely question")}</th><th>{t("Risk")}</th><th>{t("Preparation")}</th></tr></thead>
-              <tbody>{r.output.riskMap.map((x, i) => <tr key={i}><td><Quote e={x.requirement} failed={r.quoteCheck.failed} /></td><td><Quote e={x.evidence} failed={r.quoteCheck.failed} /></td><td>{x.likelyQuestion}</td><td>{x.risk}</td><td>{x.preparation}</td></tr>)}</tbody>
-            </table>
-          </div>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("Fidelity review")}</summary>
+          <AuditBox r={r} />
         </details>
-        <AuditBox r={r} />
       </div>
     );
   }
@@ -432,31 +540,28 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (kind === "onePager") {
     const r = record.actions.onePager;
     const company = record.analysis.output.meta.company || "company";
+    // The report is shown from its own address, where the server cuts it off from the app.
+    const page = r ? `/api/onepager?id=${record.id}&v=${encodeURIComponent(r.generatedAt)}` : "";
+    // Without a key a new run only makes sample text, which must not replace a real report.
+    const wouldLoseReal = !state.config.live && !!r && !r.demo;
     return (
       <div className="plain">
         <div className="row">
-          <Btn primary={!r} busyKey={busyKey} onClick={generate}>{t(r ? "Generate again" : "Generate one-pager")}</Btn>
-          <span className="sub">{t("No input needed. Company, role and your background come from the JD and your saved profile.")}</span>
+          <input type="text" className="round" aria-label={t("Interview round (optional)")} placeholder={t("Interview round (optional)")} value={input} onChange={(e) => setInput(e.target.value)} />
+          <Btn primary={!r} busyKey={busyKey} disabled={wouldLoseReal} onClick={generate}>{t(r ? "Generate again" : "Generate one-pager")}</Btn>
+          <span className="sub grow wait">{t(wouldLoseReal ? "No API key, so this report is kept as it is." : "Takes several minutes.")}</span>
+          {r && (
+            <span className="row">
+              <button type="button" className="btn s" onClick={() => window.open(page, "_blank", "noopener")}>{t("Open full page")}</button>
+              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
+            </span>
+          )}
         </div>
-        <details className="sub">
-          <summary>{t("Optional: tailor to an interview round")}</summary>
-          <div className="f" style={{ marginTop: 8 }}>
-            <label htmlFor="one-round">{t("Interview round / interviewer level")}</label>
-            <input type="text" id="one-round" placeholder={t("e.g. Round 2, Head of Product")} value={input} onChange={(e) => setInput(e.target.value)} />
-            <small>{t("Only changes the question sections (likely questions, rebuttals, questions to ask). Leave empty before you have an interview.")}</small>
-          </div>
-        </details>
-        <p className="sub">{t("The one-pager researches the company on the web, so it can take several minutes.")}</p>
         <Working busyKey={busyKey} />
         {r && (
           <>
-            <div className="row">
-              {r.demo && <span className="badge warn">{t("Sample output")}</span>}
-              <span className="grow" />
-              <button type="button" className="btn s" onClick={() => window.open(URL.createObjectURL(new Blob([r.html], { type: "text/html" })), "_blank")}>{t("Open full page")}</button>
-              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
-            </div>
-            <iframe className="onepager" title={t("One-pager")} sandbox="allow-scripts allow-popups" srcDoc={r.html} />
+            {r.demo && <div><span className="badge warn">{t("Sample output")}</span></div>}
+            <iframe className="onepager" title={t("One-pager")} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src={page} />
             {r.audit && <AuditBox r={r.audit} title="Review of what the report says about you" />}
             <p className="sub">{t("Company facts come from web sources and are outside what the auditors can verify. Check the numbered sources before quoting a figure.")}</p>
           </>
@@ -469,17 +574,23 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (!r) return start("Search for people", "Searches the web for people at this company and drafts two messages for each.");
   const setTarget = (target: string) =>
     run("target", async () => {
-      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "setTarget", lang, id: record.id, target });
+      const res = await send<{ record: AnalysisRecord; updated: number; tracker: TrackerRow[] }>("POST", "/api/run", { kind: "setTarget", lang, id: record.id, target });
       putRecord(res.record);
-      toast(t("Saved. This person now fills the Network target column for this job in the tracker."));
+      patch({ tracker: res.tracker });
+      toast(t(res.updated ? "Saved. The tracker row for this job is updated." : "Saved. It goes into the tracker when you log the application."));
+    });
+  const saveMessage = (person: number, message: number, text: string) =>
+    run("save-message", async () => {
+      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "editMessage", id: record.id, person, message, text });
+      putRecord(res.record);
+      return true;
     });
   return (
     <div className="plain">
-      <div className="row"><span className="sub grow">{t("Found through public web search. Titles can be out of date, so open each profile before sending.")}</span>{retry(r.runs)}</div>
+      <div className="row"><span className="sub grow">{t("Open each profile to check it before sending.")}</span>{retry(r)}</div>
       <Working busyKey={busyKey} />
       {record.networkTarget && <p className="sub"><b>{t("Contact for this job")}</b>: {record.networkTarget}</p>}
-      <PeopleList targets={r.output.targets} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name} · ${p.title}`)}>{t("Save to tracker as my contact for this job")}</Btn>} />
-      <p className="sub">{r.output.note}</p>
+      <PeopleList targets={r.output.targets} onSave={saveMessage} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Set as my contact for this job")}</Btn>} />
       <AuditBox r={r} />
     </div>
   );

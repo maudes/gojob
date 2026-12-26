@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CoachCategory, CoachData, CoachItem, CoachMode, CoachPrompt } from "@/lib/schemas";
-import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
 const CATS: [CoachCategory | "auto", string][] = [
   ["auto", "Auto (balanced)"],
@@ -29,8 +29,9 @@ type Recognition = { start: () => void; stop: () => void; onresult: ((e: { resul
 
 export function CoachTab() {
   const { state, patch, t, toast, run, lang } = useApp();
-  const [view, setView] = useState<"material" | "practice" | "history">("material");
+  const [view, setView] = useUrlState<"practice" | "history">("coach", "practice", ["practice", "history"]);
   const coach = state.coach;
+  const [items, moreItems] = useCapped(coach.items, 10);
   const setCoach = (c: CoachData) => patch({ coach: c });
 
   const [jdIds, setJdIds] = useState<string[]>([]);
@@ -39,6 +40,8 @@ export function CoachTab() {
   const [prompt, setPrompt] = useState<CoachPrompt | null>(null);
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<CoachItem | null>(null);
+  // Feedback on the last attempt, kept at hand while the answer is rewritten.
+  const [previous, setPrevious] = useState<CoachItem | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [listening, setListening] = useState(false);
@@ -98,6 +101,7 @@ export function CoachTab() {
       setPrompt(r.prompt);
       setAnswer("");
       setResult(null);
+      setPrevious(null);
       setSeconds(0);
     });
 
@@ -111,7 +115,7 @@ export function CoachTab() {
 
   const again = (m: CoachMode) => {
     setMode(m);
-    setAnswer("");
+    setPrevious(result);
     setResult(null);
     setSeconds(0);
   };
@@ -128,18 +132,21 @@ export function CoachTab() {
         "## Delivery", `- 30 seconds: ${rep.output.delivery30}`, `- 2 minutes: ${rep.output.delivery2min}`].join("\n")
     : "";
 
+  // Without a key a new report is only sample text, which must not replace a real one.
+  const keepReport = !state.config.live && !!rep && !rep.demo;
+  const jobNames = state.analyses.filter((a) => jdIds.includes(a.id)).map((a) => a.analysis.output.meta.company || t("Untitled"));
+
   const material = (
-      <div className="card">
-        <h2>{t("Practice material")}</h2>
-        <div className="g2">
+      <details>
+        <summary className="sub">{t("Jobs to practise for")}: {jobNames.join(", ") || t("None")}. {t("Story bank")}: {coach.storyBank.text ? coach.storyBank.name : t("None")}</summary>
+        <div className="g2" style={{ marginTop: 12 }}>
           <div className="f">
             <span>{t("Story bank")}</span>
             {coach.storyBank.text ? (
-              <small><span className="badge good">{t("Loaded")}</span> {coach.storyBank.name} · {coach.storyBank.text.length.toLocaleString()} {t("characters")} · {coach.storyBank.updatedAt?.slice(0, 10)}</small>
+              <small>{coach.storyBank.name}, {coach.storyBank.text.length.toLocaleString()} {t("characters")}, {coach.storyBank.updatedAt?.slice(0, 10)}</small>
             ) : (
               <small>{t("Your own stories make the questions and feedback specific to you. Without one the coach uses your resume only.")}</small>
             )}
-            <small className="tip">{t("Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.")}</small>
             <div className="pills sm" role="tablist">
               {([["file", "Upload file"], ["link", "Google Drive link"], ["paste", "Paste text"]] as const).map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={bankMode === id} onClick={() => { setBankMode(id); setBankInput(""); }}>{t(label)}</button>
@@ -149,11 +156,15 @@ export function CoachTab() {
               <div className="row">
                 <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md,.csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const form = new FormData(); form.append("file", f); loadBank({ method: "POST", body: form }); } e.target.value = ""; }} />
                 <Btn small busyKey="bank" onClick={() => fileRef.current?.click()}>{t("Choose file")}</Btn>
-                <small>.docx · .pdf · .txt · .md · .csv</small>
+                <small>.docx, .pdf, .txt, .md, .csv</small>
               </div>
             )}
             {bankMode === "link" && (
               <>
+                <details>
+                  <summary className="sub">{t("The file must be shared as \"Anyone with the link\"")}</summary>
+                  <small>{t("Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.")}</small>
+                </details>
                 <input type="url" id="bank-link" aria-label={t("Google Drive link")} placeholder="https://docs.google.com/…" value={bankInput} onChange={(e) => setBankInput(e.target.value)} />
                 <div className="row"><Btn small busyKey="bank" disabled={!bankInput.trim()} onClick={() => loadBank(json({ link: bankInput.trim() }))}>{t("Read link")}</Btn></div>
               </>
@@ -175,31 +186,33 @@ export function CoachTab() {
                 return (
                   <label className="check" key={a.id}>
                     <input type="checkbox" id={`coach-jd-${a.id}`} checked={jdIds.includes(a.id)} onChange={(e) => setJdIds(e.target.checked ? [...jdIds, a.id] : jdIds.filter((x) => x !== a.id))} />
-                    <span>{a.analysis.output.meta.company || t("Untitled")} · {a.analysis.output.meta.title} <small>{n ? `${n} ${t("prepared questions from step 3")}` : t("no prepared questions yet; the coach writes them from the JD")}</small></span>
+                    <span>{a.analysis.output.meta.company || t("Untitled")}, {a.analysis.output.meta.title} <small>{n ? `${n} ${t("prepared questions from step 3")}` : t("no prepared questions yet; the coach writes them from the JD")}</small></span>
                   </label>
                 );
               })
             )}
           </div>
         </div>
-      </div>
+      </details>
   );
 
   const practice = (
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("Practice")}</h2>
+          <select className="compact" aria-label={t("Category")} value={category} onChange={(e) => setCategory(e.target.value as CoachCategory | "auto")}>
+            {CATS.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
           <div className="pills sm" role="tablist">
             {MODES.map(([id, label]) => <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}>{t(label)}</button>)}
           </div>
         </div>
-        <div className="pills sm" role="tablist" style={{ justifySelf: "start" }}>
-          {CATS.map(([id, label]) => <button key={id} role="tab" aria-selected={category === id} onClick={() => setCategory(id)}>{t(label)}</button>)}
-        </div>
-        <div className="row">
-          <Btn primary={!prompt} busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t(prompt ? "Next question" : "Start")}</Btn>
-          <span className="sub">{t("One question at a time. Auto balances the categories and brings back what scored low.")}</span>
-        </div>
+        {material}
+        {!prompt && (
+          <div className="row">
+            <Btn primary busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t("Get a question")}</Btn>
+          </div>
+        )}
 
         {prompt && (
           <div className="plain">
@@ -207,17 +220,9 @@ export function CoachTab() {
               <div className="row">
                 <span className="badge">{t(CAT_NAME[prompt.category])}</span>
                 {prompt.source && <span className="sub">{prompt.source}</span>}
-                {prompt.demo && <span className="badge warn">{t("Sample output")}</span>}
+                {prompt.audit && !prompt.audit.demo && !prompt.audit.approved && <span className="badge bad">{t("Not approved")}</span>}
               </div>
-              <p className="qq" style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.4 }}>{prompt.question}</p>
-              {prompt.audit ? (
-                <span className="sub">
-                  <span className={`badge ${prompt.audit.demo ? "warn" : prompt.audit.approved ? "good" : "bad"}`}>{t(prompt.audit.demo ? "Sample output" : prompt.audit.approved ? "Approved" : "Not approved")}</span>{" "}
-                  {prompt.audit.audits.length} {t("auditors")}: {prompt.audit.audits.map((a) => a.score).join(" · ")}
-                </span>
-              ) : (
-                <span className="sub">{t("Prepared and reviewed in step 3.")}</span>
-              )}
+              <p className="qq" style={{ fontWeight: 600 }}>{prompt.question}</p>
               {(prompt.storyHint || prompt.why) && (
                 <details className="sub">
                   <summary>{t("Hint")}</summary>
@@ -233,15 +238,27 @@ export function CoachTab() {
                   <button type="button" className="btn" onClick={() => (running ? stopAll() : setRunning(true))}>{t(running ? "Stop timer" : "Start timer")}</button>
                   <button type="button" className="btn" onClick={dictate}>{t(listening ? "Stop dictation" : "Dictate answer")}</button>
                   <b style={{ fontVariantNumeric: "tabular-nums", color: seconds > limit ? "var(--bad)" : "inherit" }}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} / {Math.floor(limit / 60)}:{String(limit % 60).padStart(2, "0")}</b>
-                  <span className="sub">{t(modeLabel)}: {lo}–{hi} {t("words")}{mode === "30s" ? ` · ${t("about 5 sentences")}` : ""}</span>
+                  <span className="sub">{t(modeLabel)}: {lo}–{hi} {t("words")}{mode === "30s" ? `, ${t("about 5 sentences")}` : ""}</span>
                 </div>
                 <textarea id="coach-answer" aria-label={t("Your answer")} style={{ minHeight: mode === "30s" ? 120 : 220 }} placeholder={t("Speak with dictation or type your answer in English.")} value={answer} onChange={(e) => setAnswer(e.target.value)} />
                 <div className="row">
                   <Btn primary busyKey="coach-feedback" disabled={count < 8} onClick={feedback}>{t("Get feedback")}</Btn>
-                  <span className={`sub${count > hi ? " badge bad" : ""}`}>{count} {t("words")}</span>
+                  <span className={`sub grow${count > hi ? " badge bad" : ""}`}>{count} {t("words")}</span>
+                  <Btn small busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
                 </div>
-                <p className="sub">{t("Feedback is written by the coach, then checked by five auditors, so it takes a little longer.")}</p>
                 <Working busyKey="coach-feedback" />
+                {previous && (
+                  <details className="sub">
+                    <summary>
+                      {t("Last feedback")}: {previous.feedback.score}.{previous.feedback.content.filter((c) => !c.present).map((c) => ` ✕ ${t(ELEMENT[c.element])}.`)}
+                      {previous.feedback.weaknesses.filter((w) => w === "too_long" || w === "too_short").map((w) => ` ${t(WEAK[w])}.`)}
+                    </summary>
+                    <p><b>{previous.feedback.headline}</b></p>
+                    {[...previous.feedback.content].sort((a, b) => Number(b.present) - Number(a.present)).map((c) => (
+                      <p key={c.element}><span className={`badge ${c.present ? "good" : "bad"}`}>{c.present ? "✓" : "✕"}</span> <b>{t(ELEMENT[c.element])}</b> {c.note}</p>
+                    ))}
+                  </details>
+                )}
               </>
             )}
 
@@ -256,7 +273,7 @@ export function CoachTab() {
                   </div>
                 </div>
                 <div className="revs">
-                  {fb.content.map((c) => (
+                  {[...fb.content].sort((a, b) => Number(b.present) - Number(a.present)).map((c) => (
                     <div className="rev" key={c.element}>
                       <span><span className={`badge ${c.present ? "good" : "bad"}`}>{c.present ? "✓" : "✕"}</span> <b>{t(ELEMENT[c.element])}</b></span>
                       <span className="sub">{c.note}</span>
@@ -282,6 +299,7 @@ export function CoachTab() {
                     <ul>{fb.confirm.map((x) => <li key={x}>{x}</li>)}</ul>
                   </div>
                 )}
+                {result.feedbackAudit?.demo && <p className="sub">{t("Sample feedback is not saved to your history.")}</p>}
                 {result.feedbackAudit && <AuditBox r={result.feedbackAudit} title="Review of this feedback" />}
                 <details className="sub"><summary>{t("Your answer")}</summary><p className="msg">{result.answer}</p></details>
                 <div className="row">
@@ -300,21 +318,22 @@ export function CoachTab() {
       <div className="card">
         <div className="row">
           <h2 className="grow">{t("History and weekly report")}</h2>
-          <Btn small busyKey="coach-report" disabled={coach.items.length === 0} onClick={report}>{t("Write weekly report")}</Btn>
+          <Btn small busyKey="coach-report" disabled={coach.items.length === 0 || keepReport} onClick={report}>{t("Write weekly report")}</Btn>
           <button type="button" className="btn s" disabled={coach.items.length === 0} onClick={() => download("/api/coach", toast)}>{t("Download practice log")}</button>
         </div>
         <Working busyKey="coach-report" />
+        {keepReport && <p className="sub">{t("No API key, so these results are kept.")}</p>}
         {rep && (
           <div className="it">
             <div className="row">
-              <h3 className="grow">{t("Last 7 days")} · {rep.total} {t("questions")} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
+              <h3 className="grow">{t("Last 7 days")}: {t("Questions")} {rep.total} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
               {rep.demo && <span className="badge warn">{t("Sample output")}</span>}
               <button type="button" className="btn s" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
             </div>
             <div className="row">{Object.entries(rep.counts).map(([k, v]) => <span className="chip" key={k}>{t(CAT_NAME[k] ?? k)} {v}</span>)}</div>
             <div className="revs">
               {([["Recurring strengths", rep.output.strengths], ["Weak areas", rep.output.weakAreas], ["Prepare next", rep.output.prepare]] as const).map(([title, list]) => (
-                <div className="rev" key={title}><b>{t(title)}</b>{list.length ? <ul>{list.map((x) => <li key={x}>{t(WEAK[x.replace(/ \(\d+x\)$/, "")] ?? x)}{/ \(\d+x\)$/.exec(x)?.[0] ?? ""}</li>)}</ul> : <span className="sub">–</span>}</div>
+                <div className="rev" key={title}><b>{t(title)}</b>{list.length ? <ul>{list.map((x) => <li key={x}>{t(WEAK[x.replace(/ \(\d+x\)$/, "")] ?? x)}{/ \(\d+x\)$/.exec(x)?.[0] ?? ""}</li>)}</ul> : <span className="sub">{t("None")}</span>}</div>
               ))}
             </div>
             {rep.output.delivery30 && <p className="sub"><b>{t("30 seconds")}</b>: {rep.output.delivery30}</p>}
@@ -329,7 +348,7 @@ export function CoachTab() {
             <table>
               <thead><tr><th>{t("Date")}</th><th>{t("Category")}</th><th>{t("Question")}</th><th>{t("Length")}</th><th>{t("Score")}</th><th /></tr></thead>
               <tbody>
-                {coach.items.map((i) => (
+                {items.map((i) => (
                   <tr key={i.id}>
                     <td style={{ whiteSpace: "nowrap" }}>{i.at.slice(0, 10)}</td>
                     <td>{t(CAT_NAME[i.category])}</td>
@@ -341,6 +360,7 @@ export function CoachTab() {
                 ))}
               </tbody>
             </table>
+            {moreItems}
           </div>
         )}
       </div>
@@ -352,8 +372,8 @@ export function CoachTab() {
       <SideTabs
         value={view}
         onChange={setView}
-        items={[{ id: "material", label: t("Practice material") }, { id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
-        panes={{ material, practice, history }}
+        items={[{ id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
+        panes={{ practice, history }}
       />
     </div>
   );

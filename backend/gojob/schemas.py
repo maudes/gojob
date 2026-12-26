@@ -218,6 +218,10 @@ class FactCheckRow(Model):
     proof: Evidence
 
 
+class ReasonDraft(Model):
+    reason: str
+
+
 class CoverLetter(Model):
     needs_story: bool
     story_request: str

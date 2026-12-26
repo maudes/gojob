@@ -110,6 +110,22 @@ def _view(record: dict, profile: dict) -> dict:
     return {**record, "ceiling": scoring.fit_ceiling(record, profile["resumeText"])}
 
 
+def edit_message(found: dict | None, body: dict) -> None:
+    """Keep the candidate's wording beside the agent's original. Empty, or the original again, removes it."""
+    try:
+        person, number = body.get("person"), body.get("message")
+        if person < 0 or number < 0:
+            raise IndexError
+        message = found["output"]["targets"][person]["messages"][number]
+    except (TypeError, KeyError, IndexError):
+        raise fail("That message is no longer in the list.", 404) from None
+    text = str(body.get("text") or "").strip()[:2000]
+    if text and text != message["text"].strip():
+        message["edited"] = text
+    else:
+        message.pop("edited", None)
+
+
 @app.post("/api/run")
 def run(req: R.RunBody) -> dict:
     body = req.body()
@@ -177,13 +193,61 @@ def run(req: R.RunBody) -> dict:
         return {"record": _view(save(apply_reanalysis), profile), "changed": changed}
 
     if kind == "setTarget":
-        return {"record": _view(save(lambda r: r.__setitem__("networkTarget", str(body.get("target") or "")[:200])), profile)}
+        target = str(body.get("target") or "")[:200]
+        record = save(lambda r: r.__setitem__("networkTarget", target))
+        meta = record["analysis"]["output"]["meta"]
+
+        def same_job(row: dict) -> bool:
+            if record["jdUrl"] and row["jobLink"]:
+                return row["jobLink"] == record["jdUrl"]
+            return (row["company"], row["position"]) == (meta["company"], meta["title"])
+
+        def fill_tracker(d: dict) -> tuple[int, list]:
+            rows = [r for r in d["tracker"] if same_job(r)]
+            for row in rows:
+                row["networkTarget"] = target
+            return len(rows), d["tracker"]
+
+        updated, tracker = update_db(fill_tracker)
+        return {"record": _view(record, profile), "updated": updated, "tracker": tracker}
+
+    if kind == "editMessage":
+        return {"record": _view(save(lambda r: edit_message(r["actions"].get("networking"), body)), profile)}
+
+    if kind == "saveAnswers":
+        answers = {q[:500]: a.strip()[:2000] for q, a in (body.get("answers") or {}).items() if a.strip()}
+        return {"record": _view(save(lambda r: r.__setitem__("answers", answers)), profile)}
+
+    if kind == "draftReason":
+        return {"draft": tasks.draft_reason(profile, existing, lang)}
+
+    if kind == "editLetter":
+        current = existing["actions"].get("coverLetter") or {}
+        original = (current.get("output") or {}).get("letter")
+        if not original:
+            raise fail("No cover letter yet.", 404)
+        letter = str(body.get("letter") or "").strip()
+        if not letter:
+            raise fail("The letter is empty.")
+
+        def apply_edit(r: dict) -> None:
+            stored = r["actions"]["coverLetter"]
+            stored.pop("edited", None)
+            if letter != original.strip():
+                stored["edited"] = letter
+
+        return {"record": _view(save(apply_edit), profile)}
 
     action = body.get("action")
     if kind == "action" and action in ACTION_KINDS:
         if action == "fineTune" and scoring.fit_ceiling(existing, profile["resumeText"]):
             raise fail(scoring.CEILING_MESSAGE, 409)
-        output = tasks.run_action(action, profile, existing, lang, str(body.get("input") or ""))
+        text = str(body.get("input") or "")
+        output = tasks.run_action(action, profile, existing, lang, text)
+        if action == "fineTune":
+            output["answers"] = existing.get("answers") or {}  # what this run already knew
+        if action == "coverLetter":
+            output["input"] = text  # kept so a rewrite starts from what was typed last time
         if action == "fineTune":
             scoring.mark_fine_tune(output, existing["tailoredText"] or profile["resumeText"])
         return {"record": _view(save(lambda r: r["actions"].__setitem__(action, output)), profile)}
@@ -371,7 +435,8 @@ def export(id: str | None = None, kind: str | None = None, format: str | None = 
     record = next((a for a in db["analyses"] if a["id"] == id), None)
     company = re.sub(r"[^\w -]", "", ((record or {}).get("analysis", {}).get("output", {}).get("meta", {}).get("company") or ""), flags=re.A).strip()
     if kind == "letter":
-        letter = ((record or {}).get("actions", {}).get("coverLetter") or {}).get("output", {}).get("letter")
+        stored = (record or {}).get("actions", {}).get("coverLetter") or {}
+        letter = stored.get("edited") or stored.get("output", {}).get("letter")
         if not letter:
             raise fail("No cover letter yet.", 404)
         docx = text_to_docx(letter)
@@ -390,6 +455,20 @@ def export(id: str | None = None, kind: str | None = None, format: str | None = 
             )
         return Response(pdf, media_type="application/pdf", headers={"content-disposition": f'attachment; filename="{name}.pdf"'})
     return Response(docx, media_type=DOCX_MIME, headers={"content-disposition": f'attachment; filename="{name}.docx"'})
+
+
+# The report is written by a model from web pages. Served this way it has no origin of its own, so its
+# scripts cannot read or change anything here, while links and the table of contents still work.
+ONE_PAGER_POLICY = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; connect-src https:; form-action 'none'"
+
+
+@app.get("/api/onepager")
+def one_pager(id: str | None = None) -> Response:
+    record = next((a for a in read_db()["analyses"] if a["id"] == id), None)
+    html = ((record or {}).get("actions", {}).get("onePager") or {}).get("html")
+    if not html:
+        raise fail("No one-pager yet.", 404)
+    return Response(html, media_type="text/html; charset=utf-8", headers={"content-security-policy": ONE_PAGER_POLICY, "cache-control": "no-store"})
 
 
 # ---------- Tracker ----------
@@ -555,6 +634,14 @@ def scout(req: R.ScoutBody) -> dict:
 
         return {"scout": update_db(mark)}
 
+    if kind == "editMessage":
+        def edit_company(d: dict) -> dict:
+            row = next((c for c in d["scout"]["companies"] if c["id"] == body.get("id")), None)
+            edit_message((row or {}).get("people"), body)
+            return d["scout"]
+
+        return {"scout": update_db(edit_company)}
+
     if kind in ("checkCompany", "people"):
         need_profile(profile)
         company = next((c for c in db["scout"]["companies"] if c["id"] == body.get("id")), None)
@@ -663,7 +750,8 @@ def coach(req: R.CoachBody) -> dict:
             d["coach"]["items"].insert(0, item)
             return d["coach"]
 
-        return {"coach": update_db(add), "item": item}
+        # A sample score is made up, so it must not count towards the history or the weekly report.
+        return {"coach": db["coach"] if audit.get("demo") else update_db(add), "item": item}
 
     if kind == "report":
         report = coach_mod.weekly_report(db["coach"], lang)

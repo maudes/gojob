@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { AnalysisRecord, Audit, AuditResult, CoachData, Evidence, Gate, HealthRecord, Label, PanelScore, Profile, QuoteCheck, ScoutData, Thresholds, TrackerRow } from "@/lib/schemas";
 import { fill } from "@/lib/text";
 import { ZH } from "./zh";
@@ -30,6 +30,25 @@ export type App = {
 export const AppCtx = createContext<App | null>(null);
 export const useApp = () => useContext(AppCtx)!;
 export const translate = (lang: Lang, en: string) => (lang === "zh" && ZH[en]) || en;
+
+/** A tab choice kept in the URL, so a reload or a copied link lands on the same view. */
+export function useUrlState<T extends string>(key: string, initial: T, allowed: readonly T[]) {
+  const [value, setValue] = useState<T>(initial);
+  useEffect(() => {
+    const saved = new URLSearchParams(window.location.search).get(key) as T;
+    if (allowed.includes(saved)) setValue(saved);
+  }, []);
+  const set = useCallback(
+    (next: T) => {
+      setValue(next);
+      const url = new URL(window.location.href);
+      url.searchParams.set(key, next);
+      window.history.replaceState(null, "", url);
+    },
+    [key],
+  );
+  return [value, set] as const;
+}
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -86,6 +105,17 @@ export function Btn(props: { busyKey?: string; primary?: boolean; small?: boolea
   );
 }
 
+/** Shows the first `max` of a long list, with a button for the rest. */
+export function useCapped<T>(items: T[], max: number) {
+  const { t } = useApp();
+  const [all, setAll] = useState(false);
+  const more =
+    !all && items.length > max ? (
+      <div><button type="button" className="btn s" onClick={() => setAll(true)}>{fill(t("Show {count} more"), { count: items.length - max })}</button></div>
+    ) : null;
+  return [all ? items : items.slice(0, max), more] as const;
+}
+
 export function Working({ busyKey }: { busyKey: string }) {
   const { busy, t } = useApp();
   if (busy !== busyKey) return null;
@@ -140,66 +170,84 @@ const LABELS: Record<Label, [string, string]> = {
 export function LabelBadge({ label }: { label: Label }) {
   const { t } = useApp();
   const [text, cls] = LABELS[label];
+  if (label === "confirmed") return <span className="badge good tick" role="img" aria-label={t(text)} title={t(text)}>✓</span>;
   return <span className={`badge ${cls}`}>{t(text)}</span>;
 }
 
 /** A verbatim source quote. Turns red when the code-level check could not find it in the source. */
-export function Quote({ e, failed }: { e: Evidence; failed?: QuoteCheck["failed"] }) {
+export function Quote({ e, failed, bare }: { e: Evidence; failed?: QuoteCheck["failed"]; bare?: boolean }) {
   const { t } = useApp();
   if (!e.quote.trim()) return <span className="sub">{t("No evidence in resume. Not added.")}</span>;
   const bad = failed?.some((f) => f.quote === e.quote);
   return (
     <span className={`q${bad ? " fail" : ""}`}>
-      <i>{e.source === "jd" ? "JD" : e.source === "resume" ? t("Resume") : t("Profile")}</i>
+      {!bare && <i>{e.source === "jd" ? "JD" : e.source === "resume" ? t("Resume") : t("Profile")}</i>}
       {e.quote}
       {bad && <span className="badge bad" style={{ marginLeft: 6 }}>{t("Not found word for word")}</span>}
     </span>
   );
 }
 
+/** Three score cards. One reviewer's proof opens below them at full width, so no card grows into a tall column. */
 export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string })[] }) {
   const { t } = useApp();
-  return (
-    <div className="revs">
-      {panel.map((p) => (
-        <div className="rev" key={p.reviewer}>
-          <span>{p.reviewer}</span>
-          <b className="n">{p.score}</b>
-          <span className="sub">{p.verdict}</span>
-          {(p.strengths.length > 0 || p.gaps.length > 0) && (
-            <details>
-              <summary>{t("Proof")}</summary>
-              {p.strengths.map((s, i) => (
-                <p key={`s${i}`} style={{ marginTop: 6 }}>
-                  + {s.point} <Quote e={s.proof} />
-                </p>
-              ))}
-              {p.gaps.map((s, i) => (
-                <p key={`g${i}`} style={{ marginTop: 6 }}>
-                  − {s.point} <Quote e={s.proof} />
-                </p>
-              ))}
-            </details>
-          )}
-        </div>
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = panel.find((p) => p.reviewer === open);
+  const points = (title: string, list: PanelScore["strengths"]) => list.length > 0 && (
+    <div className="points">
+      <b>{t(title)}</b>
+      {list.map((x, i) => (
+        <details className="point" key={i}>
+          <summary title={x.point}>{x.point}</summary>
+          <Quote e={x.proof} />
+        </details>
       ))}
+    </div>
+  );
+  return (
+    <div className="plain">
+      <div className="revs">
+        {panel.map((p) => (
+          <div className="rev" key={p.reviewer}>
+            <span>{p.reviewer}</span>
+            <b className="n">{p.score}</b>
+            <span className="sub clamp">{p.verdict}</span>
+            <button type="button" className="btn s" aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>{t("Proof")}</button>
+          </div>
+        ))}
+      </div>
+      {shown && (
+        <div className="proofs">
+          <p><b>{shown.reviewer}</b>: {shown.verdict}</p>
+          <div className="g2">
+            {points("Strengths", shown.strengths)}
+            {points("Gaps", shown.gaps)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-export function HealthGate({ gate }: { gate: Gate }) {
+/** Says beside a score that its review failed, so the number is not read on its own. */
+export function ReviewFlag({ reviews }: { reviews: (AuditResult | null | undefined)[] }) {
+  const { t } = useApp();
+  if (!reviews.some((r) => r && !r.demo && !r.approved)) return null;
+  return <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this score.")}</span></div>;
+}
+
+export function HealthGate({ gate, reviews, children }: { gate: Gate; reviews: (AuditResult | null | undefined)[]; children?: ReactNode }) {
   const { t } = useApp();
   return (
     <div className="gate">
       <div className="big">{gate.average.toFixed(1)}</div>
       <div className="grow">
-        <div className="light">
+        <div className="light" title={fill(t("Green needs average ≥ {average} and no reviewer below {min}."), { average: gate.needAverage, min: gate.needMin })}>
           <span className={`dot${gate.green ? " on" : ""}`} />
           {t(gate.green ? "Green light" : "Not green yet")}
         </div>
-        <div className="sub">
-          {fill(t("Green needs average ≥ {average} and no reviewer below {min}."), { average: gate.needAverage, min: gate.needMin })} avg {gate.average.toFixed(1)} · min {gate.min}
-        </div>
+        <ReviewFlag reviews={reviews} />
+        {children}
       </div>
     </div>
   );
@@ -217,19 +265,24 @@ const CHECKS: [keyof Audit["checks"], string][] = [
 export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; title?: string }) {
   const { t } = useApp();
   const issues = [...new Set(r.audits.flatMap((a) => a.issues))];
-  return (
-    <div className="audit">
-      <div>
-        {r.demo ? <span className="badge warn">{t("Sample output")}</span> : <span className={`badge ${r.approved ? "good" : "bad"}`}>{t(r.approved ? "Approved" : "Not approved")}</span>}{" "}
-        <b>{t(title)}</b> · {r.audits.length} {t("auditors")}: {r.audits.map((a) => a.score).join(" · ")}{" "}
-        <span className="sub">({t("needs all 5 above 95 and every box ticked")})</span>
+  const [shown, more] = useCapped(issues, 3);
+  const passed = r.demo || r.approved;
+  const head = (
+    <>
+      <b>{t(title)}</b> {r.demo ? <span className="badge warn">{t("Sample output")}</span> : <span className={`badge ${r.approved ? "good" : "bad"}`}>{t(r.approved ? "Approved" : "Not approved")}</span>}
+    </>
+  );
+  const body = (
+    <>
+      <div className="sub">
+        {r.audits.length} {t("auditors")}: {r.audits.map((a) => a.score).join(", ")} ({t("needs all 5 above 95 and every box ticked")})
       </div>
       <div className="sub">
         {CHECKS.map(([key, label]) => {
           const ok = r.audits.filter((a) => a.checks[key]).length;
           return (
-            <span key={key} style={{ marginRight: 12 }}>
-              {ok === r.audits.length ? "☑" : "☒"} {t(label)} {ok}/{r.audits.length}
+            <span key={key} style={{ marginRight: 12, color: ok === r.audits.length ? undefined : "var(--bad)" }}>
+              {ok === r.audits.length ? "✓" : "✕"} {t(label)} {ok}/{r.audits.length}
             </span>
           );
         })}
@@ -237,11 +290,12 @@ export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; tit
           {r.quoteCheck.verified}/{r.quoteCheck.total} {t("quotes found in source")}
         </span>
       </div>
-      {!r.demo && !r.approved && <p className="note bad">{t("This result did not pass the fidelity review, even after one automatic repair. Check the flagged items below before relying on it, or retry.")}</p>}
+      {!passed && <p className="note bad">{t("This result did not pass the fidelity review, even after one automatic repair. Check the flagged items below before relying on it, or retry.")}</p>}
       {issues.length > 0 && (
         <details open={!r.approved}>
           <summary>{t("Flagged by auditors")} ({issues.length})</summary>
-          <ul>{issues.map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul>{shown.map((x) => <li key={x}>{x}</li>)}</ul>
+          {more}
         </details>
       )}
       {r.quoteCheck.failed.length > 0 && (
@@ -250,6 +304,17 @@ export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; tit
           <ul>{r.quoteCheck.failed.map((f, i) => <li key={i}>{f.source}: {f.quote}</li>)}</ul>
         </details>
       )}
+    </>
+  );
+  return passed ? (
+    <details className="audit">
+      <summary>{head}</summary>
+      {body}
+    </details>
+  ) : (
+    <div className="audit">
+      <div>{head}</div>
+      {body}
     </div>
   );
 }
@@ -258,16 +323,20 @@ export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; tit
  * Retry with the same inputs. After more than 5 retries it first asks whether
  * something is wrong and stores the feedback (eval rule 3).
  */
-export function RetryButton(props: { runs: number; feature: string; busyKey: string; onRetry: () => void; label?: string }) {
-  const { t, toast } = useApp();
+export function RetryButton(props: { runs: number; feature: string; busyKey: string; onRetry: () => void; label?: string; disabled?: boolean; quiet?: boolean; demo?: boolean }) {
+  const { t, toast, state } = useApp();
+  // Without a key a new run only makes sample text, which must not replace a real result (demo === false).
+  const keep = props.demo === false && !state.config.live;
+  const disabled = props.disabled || keep;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const retries = Math.max(0, props.runs - 1);
   return (
     <>
-      <Btn small busyKey={props.busyKey} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
-        ↻ {t(props.label ?? "Retry")}
+      <Btn small={!props.label} primary={!!props.label && !disabled && !props.quiet} busyKey={props.busyKey} disabled={disabled} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
+        {t(props.label ?? "Retry")}
       </Btn>
+      {keep && <span className="sub">{t("No API key, so this result is kept.")}</span>}
       {open && (
         <div className="dlg">
           <div role="dialog" aria-label={t("Is something going wrong?")}>

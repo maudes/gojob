@@ -18,6 +18,8 @@ const HEAD: Record<(typeof TRACKER_COLUMNS)[number], string> = {
   notes: "Notes",
 };
 const STATUS: TrackerRow["status"][] = ["Apply", "HR", "Interview", "Reject"];
+/** On screen, status sits beside the company. The copied row keeps TRACKER_COLUMNS, the sheet's order. */
+const SHOWN = ["company", "status", "position", "matchingScore", "applyDate", "location", "jobLink", "oneLine", "networkTarget", "notes"] as const;
 
 export function TrackerTab() {
   const { state, patch, t, toast, run } = useApp();
@@ -65,11 +67,11 @@ export function TrackerTab() {
       ) : (
         <div className="tw">
           <table>
-            <thead><tr>{TRACKER_COLUMNS.map((c) => <th key={c}>{t(HEAD[c])}</th>)}<th /></tr></thead>
+            <thead><tr>{SHOWN.map((c) => <th key={c}>{t(HEAD[c])}</th>)}<th /></tr></thead>
             <tbody>
               {state.tracker.map((row) => (
                 <tr key={row.id}>
-                  {TRACKER_COLUMNS.map((c) => (
+                  {SHOWN.map((c) => (
                     <td key={c}>
                       {c === "status" ? (
                         <select id={`${c}-${row.id}`} aria-label={t(HEAD[c])} value={row.status} onChange={(e) => commit(row.id, { status: e.target.value as TrackerRow["status"] })}>

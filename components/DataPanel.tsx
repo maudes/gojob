@@ -18,7 +18,8 @@ const KINDS: [string, string][] = [
 
 /** Manual clean-up so the local data file does not keep growing. Nothing is removed automatically. */
 export function DataPanel() {
-  const { t, patch, toast, run } = useApp();
+  const { state, t, patch, toast, run } = useApp();
+  const { appVersion, tests, mainModel, reviewerModel } = state.config;
   const [usage, setUsage] = useState<Usage | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -38,7 +39,13 @@ export function DataPanel() {
       <div className="card" style={{ marginTop: 8 }}>
         <p className="sub">
           {t("Everything is stored on this computer and only removed when you delete it. Single items can be deleted where they are shown: a saved job or company in step 2, a job in step 3, a row in the tracker, a practice answer in the coach.")}
-          {usage && <> · {t("Size on disk")}: {(usage.bytes / 1024).toFixed(0)} KB</>}
+          {usage && <> {t("Size on disk")}: {(usage.bytes / 1024).toFixed(0)} KB</>}
+        </p>
+        <p className="sub">
+          {appVersion && <>Go Job v{appVersion}<br /></>}
+          {t("Self-test")}: {tests.filter((x) => x.pass).length}/{tests.length} {t("checks passed at start")}<br />
+          {t("Writer")}: {mainModel}<br />
+          {t("Auditors")}: {reviewerModel}
         </p>
         {usage && KINDS.map(([id, label]) => (
           <div className="row" key={id}>
