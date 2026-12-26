@@ -32,6 +32,7 @@ class RunBody(Req):
     action: str | None = None
     input: str | None = None
     target: str | None = None
+    letter: str | None = None
 
 
 class ResumeLinkBody(Req):

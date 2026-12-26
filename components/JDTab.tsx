@@ -267,12 +267,18 @@ function ceilingText(c: NonNullable<AnalysisRecord["ceiling"]>, t: (s: string) =
 
 function FollowUp({ record, kind, resume, onReassess, changed }: { record: AnalysisRecord; kind: ActionKind; resume: string; onReassess: () => void; changed: boolean }) {
   const { t, run, lang, putRecord, toast } = useApp();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(kind === "coverLetter" ? (record.actions.coverLetter?.input ?? "") : "");
+  const [edit, setEdit] = useState<string | null>(null);
+  const [drafted, setDrafted] = useState(false);
+  const [askRewrite, setAskRewrite] = useState(false);
   const busyKey = `action-${kind}`;
   const generate = () =>
     run(busyKey, async () => {
       const r = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "action", lang, id: record.id, action: kind, input });
       putRecord(r.record);
+      setEdit(null);
+      setDrafted(false);
+      setAskRewrite(false);
     });
   const retry = (runs: number) => <RetryButton runs={runs} feature={kind} busyKey={busyKey} onRetry={generate} />;
   const start = (label: string, hint: string) => (
@@ -345,45 +351,88 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (kind === "coverLetter") {
     const r = record.actions.coverLetter;
     const o = r?.output;
+    const saved = o && !o.needsStory ? (r?.edited ?? o.letter) : "";
+    const letter = edit ?? saved;
+    const dirty = edit !== null && edit !== saved;
+    const draftReason = () =>
+      run("draft-reason", async () => {
+        const res = await send<{ draft: string }>("POST", "/api/run", { kind: "draftReason", lang, id: record.id });
+        setInput(res.draft);
+        setDrafted(true);
+      });
+    const save = () =>
+      run("save-letter", async () => {
+        const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "editLetter", id: record.id, letter });
+        putRecord(res.record);
+        setEdit(null);
+        toast(t("Saved"));
+      });
+    const open = o?.factCheck.filter((f) => f.label !== "confirmed") ?? [];
+    const claims = (list: NonNullable<typeof o>["factCheck"]) => (
+      <div className="tw">
+        <table>
+          <thead><tr><th>{t("Claim in the letter")}</th><th>{t("Label")}</th><th>{t("Source")}</th></tr></thead>
+          <tbody>{list.map((f, i) => <tr key={i}><td>{f.claim}</td><td><LabelBadge label={f.label} /></td><td>{f.proof.source === "profile" ? f.proof.quote : <Quote e={f.proof} failed={r?.quoteCheck.failed} />}</td></tr>)}</tbody>
+        </table>
+      </div>
+    );
     return (
       <div className="plain">
-        {o && (
-          <div className="it">
-            <h3>{t("Step 1: What this role needs")}</h3>
-            <p><LabelBadge label={o.coreProblem.label} /> <b>{t("Core problem")}</b>: {o.coreProblem.text}</p>
+        {o && <p className="sub"><LabelBadge label={o.coreProblem.label} /> <b>{t("Core problem")}</b>: {o.coreProblem.text}</p>}
+        <div className="f">
+          <label htmlFor="cover-story">{t("Why this company and this role?")}</label>
+          <textarea id="cover-story" style={{ minHeight: 110 }} placeholder={o?.needsStory ? o.storyRequest : t("Share a real reason or experience in your own words. The letter opens with it.")} value={input} onChange={(e) => setInput(e.target.value)} />
+        </div>
+        {drafted && <p className="note">{t("AI draft from your resume. Change it into your own words before writing.")}</p>}
+        <div className="row">
+          {saved && r ? (
+            <RetryButton runs={r.runs} feature={kind} busyKey={busyKey} onRetry={() => (dirty || r.edited ? setAskRewrite(true) : generate())} label="Rewrite" disabled={!input.trim()} quiet={dirty} />
+          ) : (
+            <Btn primary busyKey={busyKey} disabled={!input.trim()} onClick={generate}>{t("Write cover letter")}</Btn>
+          )}
+          {!input.trim() && <Btn busyKey="draft-reason" onClick={draftReason}>{t("Draft an opening for me")}</Btn>}
+        </div>
+        {askRewrite && (
+          <div className="dlg" onKeyDown={(e) => e.key === "Escape" && setAskRewrite(false)}>
+            <div role="dialog" aria-modal="true" aria-label={t("Replace your edited letter?")}>
+              <h2>{t("Replace your edited letter?")}</h2>
+              <p>{t("Rewriting replaces the letter you edited.")}</p>
+              <div className="row">
+                <button type="button" className="btn p" autoFocus onClick={() => { setAskRewrite(false); generate(); }}>{t("Rewrite anyway")}</button>
+                <button type="button" className="btn" onClick={() => setAskRewrite(false)}>{t("Cancel")}</button>
+              </div>
+            </div>
           </div>
         )}
-        <div className="it">
-          <h3>{t("Step 2: Your reason")}</h3>
-          <div className="f">
-            <label htmlFor="cover-story">{t("Why this company and this role?")}</label>
-            <textarea id="cover-story" style={{ minHeight: 110 }} placeholder={t("Your view of the company and your reason for applying, in your own words. The letter opens with it.")} value={input} onChange={(e) => setInput(e.target.value)} />
-          </div>
-          <div className="row">
-            <Btn primary busyKey={busyKey} onClick={generate}>{t("Write cover letter")}</Btn>
-            {r && retry(r.runs)}
-          </div>
-          <Working busyKey={busyKey} />
-          {o?.needsStory && <p className="note">{o.storyRequest}</p>}
-        </div>
-        {o && !o.needsStory && r && (
+        <Working busyKey={busyKey} />
+        <Working busyKey="draft-reason" />
+        {saved && r && (
           <div className="it">
+            {!r.demo && !r.approved && <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before sending.")}</span></div>}
             <div className="row">
-              <h3 className="grow">{t("Step 3: Draft letter")}</h3>
-              <span className="sub">{words(o.letter)} {t("words")}</span>
-              <button type="button" className="btn s" onClick={async () => toast(t((await copy(o.letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
-              <button type="button" className="btn s" onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
-              <button type="button" className="btn s" onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
+              <h3 className="grow">{t("Draft letter")}</h3>
+              <span className="sub">{words(letter)} {t("words")}</span>
+              {dirty && <Btn primary small busyKey="save-letter" onClick={save}>{t("Save changes")}</Btn>}
+              <button type="button" className="btn s" onClick={async () => toast(t((await copy(letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
+              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
+              <button type="button" className="btn s" disabled={dirty} onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=pdf`, toast)}>{t("Download PDF")}</button>
             </div>
-            <div className="paper msg">{o.letter}</div>
-            <h3>{t("Fact-check before sending")}</h3>
-            <div className="tw">
-              <table>
-                <thead><tr><th>{t("Claim in the letter")}</th><th>{t("Label")}</th><th>{t("Source")}</th></tr></thead>
-                <tbody>{o.factCheck.map((f, i) => <tr key={i}><td>{f.claim}</td><td><LabelBadge label={f.label} /></td><td>{f.proof.source === "profile" ? f.proof.quote : <Quote e={f.proof} failed={r.quoteCheck.failed} />}</td></tr>)}</tbody>
-              </table>
-            </div>
-            <AuditBox r={r} />
+            {r.edited && <p className="sub">{t("Edited by you. The fact-check below covers the original text only.")}</p>}
+            <textarea className="paper msg" aria-label={t("Draft letter")} rows={letter.split("\n").length + 4} style={{ fieldSizing: "content" }} value={letter} onChange={(e) => setEdit(e.target.value)} />
+            {open.length > 0 && (
+              <>
+                <h3>{t("Fact-check before sending")}</h3>
+                {claims(open)}
+              </>
+            )}
+            <details>
+              <summary>{t("All claims")} (✓ {o!.factCheck.length - open.length}/{o!.factCheck.length})</summary>
+              {claims(o!.factCheck)}
+            </details>
+            <details>
+              <summary>{t("Fidelity review")}</summary>
+              <AuditBox r={r} />
+            </details>
           </div>
         )}
       </div>

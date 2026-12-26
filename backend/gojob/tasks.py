@@ -14,7 +14,7 @@ from . import model_client, sample_data
 from .audit import EMPTY_QUOTE_CHECK, check_quotes, demo_audit, with_audit
 from .config import MAIN_MODEL
 from .model_client import AgentError, has_credentials
-from .schemas import CoverLetter, FineTune, HealthCheck, Interview, JDAnalysis, Networking, PanelScore
+from .schemas import CoverLetter, FineTune, HealthCheck, Interview, JDAnalysis, Networking, PanelScore, ReasonDraft
 from .scoring import HEALTH_NEED_AVERAGE, HEALTH_NEED_MIN, JD_NEED_AVERAGE, JD_NEED_MIN, clamp_score, gate
 from .store import new_id, now_iso
 from .text_tools import keep_editable, redact
@@ -191,6 +191,14 @@ def run_action(kind: str, profile: dict, record: dict, lang: P.Lang, input_text:
     if kind == "onePager":
         return _one_pager(profile, record, meta, resume_text, context, lang, runs, input_text)
     raise AgentError("Unknown request.")
+
+
+def draft_reason(profile: dict, record: dict, lang: P.Lang) -> str:
+    """A starting point for "why this company". Not audited and not saved: the candidate rewrites it, and the letter built on it is audited."""
+    if not has_credentials():
+        return sample_data.REASON_DRAFT
+    context = f"{P.profile_block(profile, record.get('tailoredText') or profile['resumeText'])}\n{P.jd_block(record['jdText'])}"
+    return model_client.run_json(schema=ReasonDraft, model=MAIN_MODEL, system=P.system(P.skill("cover-reason"), lang), user=context, effort="low").reason
 
 
 def _one_pager(profile: dict, record: dict, meta: dict, resume_text: str, context: str, lang: P.Lang, runs: int, input_text: str) -> dict:

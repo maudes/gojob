@@ -313,14 +313,14 @@ export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; tit
  * Retry with the same inputs. After more than 5 retries it first asks whether
  * something is wrong and stores the feedback (eval rule 3).
  */
-export function RetryButton(props: { runs: number; feature: string; busyKey: string; onRetry: () => void; label?: string }) {
+export function RetryButton(props: { runs: number; feature: string; busyKey: string; onRetry: () => void; label?: string; disabled?: boolean; quiet?: boolean }) {
   const { t, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const retries = Math.max(0, props.runs - 1);
   return (
     <>
-      <Btn small busyKey={props.busyKey} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
+      <Btn small={!props.label} primary={!!props.label && !props.disabled && !props.quiet} busyKey={props.busyKey} disabled={props.disabled} onClick={() => (retries >= 5 ? setOpen(true) : props.onRetry())}>
         {t(props.label ?? "Retry")}
       </Btn>
       {open && (

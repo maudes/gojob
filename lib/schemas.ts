@@ -291,7 +291,7 @@ export type AnalysisRecord = {
   ceiling?: { reason: "no_evidence_left" | "score_plateau"; gain?: number } | null;
   actions: {
     fineTune?: Reviewed<FineTune>;
-    coverLetter?: Reviewed<CoverLetter>;
+    coverLetter?: Reviewed<CoverLetter> & { input?: string; edited?: string };
     interview?: Reviewed<Interview>;
     networking?: Reviewed<Networking>;
     onePager?: { html: string; runs: number; demo: boolean; generatedAt: string; audit?: AuditResult; meta?: RecordMeta };

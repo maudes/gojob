@@ -7,9 +7,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gojob import config, files, scoring
+from gojob import config, files, model_client, scoring, tasks
 from gojob.docx_io import docx_to_text, text_to_docx
 from gojob.api import app
+from gojob.skill_loader import skill
 from tests.conftest import RESUME
 
 JD = (
@@ -121,6 +122,62 @@ def test_cover_letter_asks_for_a_story_until_given_one(client, saved):
     story = "I want to join because partner certification decides how fast device teams can ship, and I have lived that problem."
     second = client.post("/api/run", json={"kind": "action", "lang": "en", "id": rec["id"], "action": "coverLetter", "input": story}).json()["record"]
     assert story in second["actions"]["coverLetter"]["output"]["letter"]
+    assert second["actions"]["coverLetter"]["input"] == story
+
+
+def letter_record(client) -> dict:
+    rec = analyze(client)
+    story = "I want to join because partner certification decides how fast device teams can ship, and I have lived that problem."
+    return client.post("/api/run", json={"kind": "action", "lang": "en", "id": rec["id"], "action": "coverLetter", "input": story}).json()["record"]
+
+
+def test_an_edited_letter_is_kept_beside_the_original_and_is_what_downloads(client, saved):
+    rec = letter_record(client)
+    original = rec["actions"]["coverLetter"]["output"]["letter"]
+    out = client.post("/api/run", json={"kind": "editLetter", "id": rec["id"], "letter": "Dear team,\n\nMy own words."}).json()["record"]
+    assert out["actions"]["coverLetter"]["edited"] == "Dear team,\n\nMy own words."
+    assert out["actions"]["coverLetter"]["output"]["letter"] == original
+    res = client.get(f"/api/export?kind=letter&id={rec['id']}&format=docx")
+    assert "My own words." in docx_to_text(res.content)
+    back = client.post("/api/run", json={"kind": "editLetter", "id": rec["id"], "letter": original}).json()["record"]
+    assert "edited" not in back["actions"]["coverLetter"]
+
+
+def test_editing_needs_a_letter_and_some_text(client, saved):
+    rec = analyze(client)
+    assert client.post("/api/run", json={"kind": "editLetter", "id": rec["id"], "letter": "Hello"}).status_code == 404
+    rec = letter_record(client)
+    assert client.post("/api/run", json={"kind": "editLetter", "id": rec["id"], "letter": "  "}).status_code == 400
+
+
+def test_rewriting_replaces_an_edited_letter(client, saved):
+    rec = letter_record(client)
+    client.post("/api/run", json={"kind": "editLetter", "id": rec["id"], "letter": "Mine."})
+    again = client.post("/api/run", json={"kind": "action", "lang": "en", "id": rec["id"], "action": "coverLetter", "input": "x" * 50}).json()["record"]
+    assert "edited" not in again["actions"]["coverLetter"]
+
+
+def test_drafting_a_reason_returns_text_and_stores_nothing(client, saved):
+    rec = analyze(client)
+    res = client.post("/api/run", json={"kind": "draftReason", "lang": "en", "id": rec["id"]})
+    assert res.status_code == 200 and res.json()["draft"].startswith("(Sample")
+    assert client.get("/api/state").json()["analyses"][0]["actions"] == {}
+
+
+def test_a_real_draft_sends_the_resume_and_jd_to_the_cover_reason_skill(client, saved, monkeypatch):
+    rec = analyze(client)
+    seen = {}
+
+    def fake(**kw):
+        seen.update(kw)
+        return kw["schema"](reason="I have shipped connected devices.")
+
+    monkeypatch.setattr(tasks, "has_credentials", lambda: True)
+    monkeypatch.setattr(model_client, "run_json", fake)
+    res = client.post("/api/run", json={"kind": "draftReason", "lang": "zh", "id": rec["id"]})
+    assert res.json() == {"draft": "I have shipped connected devices."}
+    assert JD in seen["user"] and "<RESUME>" in seen["user"].upper()
+    assert skill("cover-reason") in seen["system"]
 
 
 def test_unknown_requests_and_ids_get_clear_errors(client, saved):

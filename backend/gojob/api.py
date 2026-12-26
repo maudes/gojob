@@ -179,11 +179,34 @@ def run(req: R.RunBody) -> dict:
     if kind == "setTarget":
         return {"record": _view(save(lambda r: r.__setitem__("networkTarget", str(body.get("target") or "")[:200])), profile)}
 
+    if kind == "draftReason":
+        return {"draft": tasks.draft_reason(profile, existing, lang)}
+
+    if kind == "editLetter":
+        current = existing["actions"].get("coverLetter") or {}
+        original = (current.get("output") or {}).get("letter")
+        if not original:
+            raise fail("No cover letter yet.", 404)
+        letter = str(body.get("letter") or "").strip()
+        if not letter:
+            raise fail("The letter is empty.")
+
+        def apply_edit(r: dict) -> None:
+            stored = r["actions"]["coverLetter"]
+            stored.pop("edited", None)
+            if letter != original.strip():
+                stored["edited"] = letter
+
+        return {"record": _view(save(apply_edit), profile)}
+
     action = body.get("action")
     if kind == "action" and action in ACTION_KINDS:
         if action == "fineTune" and scoring.fit_ceiling(existing, profile["resumeText"]):
             raise fail(scoring.CEILING_MESSAGE, 409)
-        output = tasks.run_action(action, profile, existing, lang, str(body.get("input") or ""))
+        text = str(body.get("input") or "")
+        output = tasks.run_action(action, profile, existing, lang, text)
+        if action == "coverLetter":
+            output["input"] = text  # kept so a rewrite starts from what was typed last time
         if action == "fineTune":
             scoring.mark_fine_tune(output, existing["tailoredText"] or profile["resumeText"])
         return {"record": _view(save(lambda r: r["actions"].__setitem__(action, output)), profile)}
@@ -371,7 +394,8 @@ def export(id: str | None = None, kind: str | None = None, format: str | None = 
     record = next((a for a in db["analyses"] if a["id"] == id), None)
     company = re.sub(r"[^\w -]", "", ((record or {}).get("analysis", {}).get("output", {}).get("meta", {}).get("company") or ""), flags=re.A).strip()
     if kind == "letter":
-        letter = ((record or {}).get("actions", {}).get("coverLetter") or {}).get("output", {}).get("letter")
+        stored = (record or {}).get("actions", {}).get("coverLetter") or {}
+        letter = stored.get("edited") or stored.get("output", {}).get("letter")
         if not letter:
             raise fail("No cover letter yet.", 404)
         docx = text_to_docx(letter)
