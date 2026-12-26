@@ -29,7 +29,11 @@ export function JDTab() {
   const record = state.analyses.find((a) => a.id === selected) ?? null;
 
   return (
-    <div className="layout">
+    <div className="layout jobs">
+      <select className="pick" aria-label={t("Target JD")} value={record?.id ?? ""} onChange={(e) => setSelected(e.target.value || null)}>
+        <option value="">+ {t("New JD")}</option>
+        {state.analyses.map((a) => <option key={a.id} value={a.id}>{a.analysis.output.meta.company || t("Untitled")} · {a.analysis.output.meta.title} · {a.gate.average.toFixed(1)}</option>)}
+      </select>
       <div className="side">
         <button type="button" className="entry" aria-current={record == null} onClick={() => setSelected(null)}>
           <span className="t1">+ {t("New JD")}</span>
@@ -168,11 +172,11 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
 
   return (
     <>
-      <div className="pills" role="tablist" style={{ justifySelf: "start" }}>
+      <div className="pills subtabs" role="tablist">
         {[["assessment", "Matching assessment"] as const, ...TABS].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(label)}</button>)}
       </div>
       <div className="card" hidden={tab !== "assessment"}>
-        <div className="row">
+        <div className="row head">
           <div className="grow">
             <h2>{a.meta.title || t("Untitled")}</h2>
             <p className="sub">
@@ -204,7 +208,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
             </div>
           </div>
         </div>
-        <Reviewers panel={record.panel} compact />
+        <Reviewers panel={record.panel} />
         <div className="row sub">
           <b>{t("Profile fit")}</b>
           {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
@@ -266,12 +270,13 @@ function ceilingText(c: NonNullable<AnalysisRecord["ceiling"]>, t: (s: string) =
 }
 
 function FollowUp({ record, kind, resume, onReassess, changed }: { record: AnalysisRecord; kind: ActionKind; resume: string; onReassess: () => void; changed: boolean }) {
-  const { t, run, lang, putRecord, toast } = useApp();
+  const { t, run, lang, putRecord, toast, state } = useApp();
   const [input, setInput] = useState(kind === "coverLetter" ? (record.actions.coverLetter?.input ?? "") : "");
   const [edit, setEdit] = useState<string | null>(null);
   const [drafted, setDrafted] = useState(false);
   const [askRewrite, setAskRewrite] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>(record.answers ?? {});
   const busyKey = `action-${kind}`;
   const generate = () =>
     run(busyKey, async () => {
@@ -301,6 +306,20 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       });
     const o = r.output;
     const ask = o.additions.filter((x) => x.label === "needs_confirmation");
+    // A rewrite stops asking what was answered, so saved answers keep their own place in the list.
+    const questions = [...new Set([...ask.map((x) => x.suggestion), ...Object.keys(record.answers ?? {})])];
+    const saveAnswers = async () => {
+      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "saveAnswers", id: record.id, answers });
+      putRecord(res.record);
+    };
+    const retune = () =>
+      run(busyKey, async () => {
+        await saveAnswers();
+        const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "action", lang, id: record.id, action: kind });
+        putRecord(res.record);
+      });
+    // Without a key a new run only makes sample text, which must not replace a real result.
+    const wouldLoseReal = !state.config.live && !r.demo;
     const extra = o.additions.filter((x) => x.label !== "needs_confirmation");
     const addition = (x: (typeof o.additions)[number], i: number) => <p key={i}><LabelBadge label={x.label} /> {x.suggestion} <span className="sub">{x.basis}</span></p>;
     return (
@@ -311,10 +330,21 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
           {record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r.runs)}
         </div>
         <Working busyKey={busyKey} />
-        {ask.length > 0 && (
+        {questions.length > 0 && (
           <div className="it">
             <h3>{t("Answer first")}</h3>
-            {ask.map(addition)}
+            {questions.map((q, i) => (
+              <div className="f" key={q}>
+                <label htmlFor={`answer-${i}`}>{q}</label>
+                {ask.find((x) => x.suggestion === q) && <small>{ask.find((x) => x.suggestion === q)!.basis}</small>}
+                <textarea id={`answer-${i}`} rows={2} style={{ minHeight: 0 }} placeholder={t("Leave empty if you have not done this.")} value={answers[q] ?? ""} onChange={(e) => setAnswers({ ...answers, [q]: e.target.value })} />
+              </div>
+            ))}
+            <div className="row">
+              <Btn busyKey="save-answers" onClick={() => run("save-answers", async () => { await saveAnswers(); toast(t("Saved")); })}>{t("Save answers")}</Btn>
+              <Btn primary={!wouldLoseReal} busyKey={busyKey} disabled={wouldLoseReal || !Object.values(answers).some((a) => a.trim())} onClick={retune}>{t("Fine-tune again with my answers")}</Btn>
+            </div>
+            {wouldLoseReal && <p className="sub">{t("No API key: save your answers now and fine-tune again once a key is set.")}</p>}
           </div>
         )}
         <ResumeReview text={resume} changes={o.changes} exportQuery={`scope=jd&id=${record.id}`} busyKey="apply-jd" onApply={applyChanges} />

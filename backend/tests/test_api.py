@@ -11,6 +11,7 @@ from gojob import config, files, model_client, scoring, tasks
 from gojob.docx_io import docx_to_text, text_to_docx
 from gojob.api import app
 from gojob.skill_loader import skill
+from gojob.scoring import text_key
 from tests.conftest import RESUME
 
 JD = (
@@ -178,6 +179,39 @@ def test_a_real_draft_sends_the_resume_and_jd_to_the_cover_reason_skill(client, 
     assert res.json() == {"draft": "I have shipped connected devices."}
     assert JD in seen["user"] and "<RESUME>" in seen["user"].upper()
     assert skill("cover-reason") in seen["system"]
+
+
+def test_answers_are_saved_trimmed_and_blank_ones_dropped(client, saved):
+    rec = analyze(client)
+    out = client.post("/api/run", json={"kind": "saveAnswers", "id": rec["id"], "answers": {"Used Jira?": "  Yes, daily.  ", "Used Azure?": "  "}}).json()["record"]
+    assert out["answers"] == {"Used Jira?": "Yes, daily."}
+
+
+def test_fine_tune_sends_saved_answers_as_confirmed_facts(client, saved, monkeypatch):
+    rec = analyze(client)
+    client.post("/api/run", json={"kind": "saveAnswers", "id": rec["id"], "answers": {"Used Jira?": "Yes, daily. Mail me at a@b.com"}})
+    seen = {}
+
+    def fake(**kw):
+        seen.update(kw)
+        return {"output": {"changes": []}, "runs": 1}
+
+    monkeypatch.setattr(tasks, "has_credentials", lambda: True)
+    monkeypatch.setattr(tasks, "reviewed", fake)
+    res = client.post("/api/run", json={"kind": "action", "lang": "en", "id": rec["id"], "action": "fineTune"})
+    assert "<CANDIDATE_ANSWERS" in seen["context"] and "Used Jira?" in seen["context"] and "Yes, daily." in seen["context"]
+    assert "a@b.com" not in seen["context"]
+    assert res.json()["record"]["actions"]["fineTune"]["answers"] == {"Used Jira?": "Yes, daily. Mail me at a@b.com"}
+
+
+def test_new_answers_lift_the_tuning_ceiling():
+    record = {"tailoredText": None, "assessedText": "r", "gate": {"green": False}, "history": [],
+              "actions": {"fineTune": {"basedOn": text_key("r"), "evidenceBacked": 0}}}
+    assert scoring.fit_ceiling(record, "r") == {"reason": "no_evidence_left"}
+    record["answers"] = {"Used Jira?": "Yes"}
+    assert scoring.fit_ceiling(record, "r") is None
+    record["actions"]["fineTune"]["answers"] = {"Used Jira?": "Yes"}
+    assert scoring.fit_ceiling(record, "r") == {"reason": "no_evidence_left"}
 
 
 def test_unknown_requests_and_ids_get_clear_errors(client, saved):

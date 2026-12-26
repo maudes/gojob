@@ -222,7 +222,7 @@ export function ProfileTab() {
           <HealthGate gate={health.gate} reviews={[health.check, health.panelAudit]}>
             <p>{out.positioning.statement}</p>
           </HealthGate>
-          <Reviewers panel={health.panel} compact />
+          <Reviewers panel={health.panel} />
           {out.keywords.some((k) => k.status !== "covered") && (
             <>
               <h3>{t("To fix")}</h3>

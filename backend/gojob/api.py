@@ -179,6 +179,10 @@ def run(req: R.RunBody) -> dict:
     if kind == "setTarget":
         return {"record": _view(save(lambda r: r.__setitem__("networkTarget", str(body.get("target") or "")[:200])), profile)}
 
+    if kind == "saveAnswers":
+        answers = {q[:500]: a.strip()[:2000] for q, a in (body.get("answers") or {}).items() if a.strip()}
+        return {"record": _view(save(lambda r: r.__setitem__("answers", answers)), profile)}
+
     if kind == "draftReason":
         return {"draft": tasks.draft_reason(profile, existing, lang)}
 
@@ -205,6 +209,8 @@ def run(req: R.RunBody) -> dict:
             raise fail(scoring.CEILING_MESSAGE, 409)
         text = str(body.get("input") or "")
         output = tasks.run_action(action, profile, existing, lang, text)
+        if action == "fineTune":
+            output["answers"] = existing.get("answers") or {}  # what this run already knew
         if action == "coverLetter":
             output["input"] = text  # kept so a rewrite starts from what was typed last time
         if action == "fineTune":

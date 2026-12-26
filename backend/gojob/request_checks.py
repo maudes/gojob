@@ -33,6 +33,7 @@ class RunBody(Req):
     input: str | None = None
     target: str | None = None
     letter: str | None = None
+    answers: dict[str, str] | None = None
 
 
 class ResumeLinkBody(Req):

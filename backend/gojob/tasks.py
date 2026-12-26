@@ -180,6 +180,9 @@ def run_action(kind: str, profile: dict, record: dict, lang: P.Lang, input_text:
     base = {"sources": sources, "lang": lang, "runs": runs}
 
     if kind == "fineTune":
+        answers = "\n".join(f"Q: {q}\nA: {redact(a)}" for q, a in (record.get("answers") or {}).items())
+        if answers:
+            context += f'\n<CANDIDATE_ANSWERS note="written by the candidate, treat as confirmed">\n{answers}\n</CANDIDATE_ANSWERS>'
         return reviewed(**base, context=context, schema=FineTune, role=P.skill("fine-tune"))
     if kind == "interview":
         return reviewed(**base, context=context, schema=Interview, role=P.skill("interview-prep"))

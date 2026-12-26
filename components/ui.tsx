@@ -188,33 +188,43 @@ export function Quote({ e, failed, bare }: { e: Evidence; failed?: QuoteCheck["f
   );
 }
 
-export function Reviewers({ panel, compact }: { panel: (PanelScore & { reviewer: string })[]; compact?: boolean }) {
+/** Three score cards. One reviewer's proof opens below them at full width, so no card grows into a tall column. */
+export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string })[] }) {
   const { t } = useApp();
-  return (
-    <div className="revs">
-      {panel.map((p) => (
-        <div className="rev" key={p.reviewer}>
-          <span>{p.reviewer}</span>
-          <b className="n">{p.score}</b>
-          {!compact && <span className="sub">{p.verdict}</span>}
-          {(compact || p.strengths.length > 0 || p.gaps.length > 0) && (
-            <details>
-              <summary>{t("Proof")}</summary>
-              {compact && <p className="sub">{p.verdict}</p>}
-              {p.strengths.map((s, i) => (
-                <p key={`s${i}`} style={{ marginTop: 6 }}>
-                  + {s.point} <Quote e={s.proof} />
-                </p>
-              ))}
-              {p.gaps.map((s, i) => (
-                <p key={`g${i}`} style={{ marginTop: 6 }}>
-                  − {s.point} <Quote e={s.proof} />
-                </p>
-              ))}
-            </details>
-          )}
-        </div>
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = panel.find((p) => p.reviewer === open);
+  const points = (title: string, list: PanelScore["strengths"]) => list.length > 0 && (
+    <div className="points">
+      <b>{t(title)}</b>
+      {list.map((x, i) => (
+        <details className="point" key={i}>
+          <summary title={x.point}>{x.point}</summary>
+          <Quote e={x.proof} />
+        </details>
       ))}
+    </div>
+  );
+  return (
+    <div className="plain">
+      <div className="revs">
+        {panel.map((p) => (
+          <div className="rev" key={p.reviewer}>
+            <span>{p.reviewer}</span>
+            <b className="n">{p.score}</b>
+            <span className="sub clamp">{p.verdict}</span>
+            <button type="button" className="btn s" aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>{t("Proof")}</button>
+          </div>
+        ))}
+      </div>
+      {shown && (
+        <div className="proofs">
+          <p><b>{shown.reviewer}</b>: {shown.verdict}</p>
+          <div className="g2">
+            {points("Strengths", shown.strengths)}
+            {points("Gaps", shown.gaps)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
