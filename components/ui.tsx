@@ -226,20 +226,18 @@ export function ReviewFlag({ reviews }: { reviews: (AuditResult | null | undefin
   return <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this score.")}</span></div>;
 }
 
-export function HealthGate({ gate, reviews }: { gate: Gate; reviews: (AuditResult | null | undefined)[] }) {
+export function HealthGate({ gate, reviews, children }: { gate: Gate; reviews: (AuditResult | null | undefined)[]; children?: ReactNode }) {
   const { t } = useApp();
   return (
     <div className="gate">
       <div className="big">{gate.average.toFixed(1)}</div>
       <div className="grow">
-        <div className="light">
+        <div className="light" title={fill(t("Green needs average ≥ {average} and no reviewer below {min}."), { average: gate.needAverage, min: gate.needMin })}>
           <span className={`dot${gate.green ? " on" : ""}`} />
           {t(gate.green ? "Green light" : "Not green yet")}
         </div>
         <ReviewFlag reviews={reviews} />
-        <div className="sub">
-          {fill(t("Green needs average ≥ {average} and no reviewer below {min}."), { average: gate.needAverage, min: gate.needMin })}
-        </div>
+        {children}
       </div>
     </div>
   );

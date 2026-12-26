@@ -80,6 +80,7 @@ export function ProfileTab() {
 
   const roleHint = draft.roles.length === 2 ? t("The agent checks whether these two roles conflict when you run the health check.") : "";
   const out = health?.check.output;
+  const flagged = new Set([...(health?.panelAudit?.audits ?? []), ...(health?.check.audits ?? [])].flatMap((x) => x.issues)).size;
 
   const setup = (
     <>
@@ -218,36 +219,59 @@ export function ProfileTab() {
             <RetryButton runs={health.check.runs} feature="health" busyKey="health" onRetry={check} />
           </div>
           {stale && <p className="note">{t("Your profile changed after this check. Run it again for an up-to-date result.")}</p>}
-          <HealthGate gate={health.gate} reviews={[health.check, health.panelAudit]} />
-          <Reviewers panel={health.panel} />
-          {health.panelAudit && <AuditBox r={health.panelAudit} title="Review of the three scores" />}
-          <div className="it">
-            <h3>{t("Is the positioning close to the truth and to the target?")}</h3>
+          <HealthGate gate={health.gate} reviews={[health.check, health.panelAudit]}>
             <p>{out.positioning.statement}</p>
+          </HealthGate>
+          <Reviewers panel={health.panel} compact />
+          {out.keywords.some((k) => k.status !== "covered") && (
+            <>
+              <h3>{t("To fix")}</h3>
+              <div className="tw">
+                <table>
+                  <thead><tr><th>{t("Keyword")}</th><th>{t("In JDs")}</th><th>{t("Status")}</th></tr></thead>
+                  <tbody>
+                    {out.keywords.filter((k) => k.status !== "covered").map((k) => (
+                      <tr key={k.keyword}>
+                        <td>{k.keyword}</td>
+                        <td className="n">{k.jdCount} / {state.profile.targetJDs.length}</td>
+                        <td><span className={`badge ${k.status === "covered" ? "good" : k.status === "terminology_gap" ? "warn" : "bad"}`}>{t(k.status === "covered" ? "Covered" : k.status === "terminology_gap" ? "Wording gap" : "Needs confirmation")}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          <details open={health.check.quoteCheck.failed.length > 0}>
+            <summary>{t("Keywords and resume evidence")} (✓ {out.keywords.filter((k) => k.status === "covered").length}/{out.keywords.length})</summary>
             <p className="sub"><b>{t("Truth")}</b>: {out.positioning.closeToTruth}</p>
             <p className="sub"><b>{t("Target")}</b>: {out.positioning.closeToTarget}</p>
-          </div>
-          <div className="tw">
-            <table>
-              <thead><tr><th>{t("Keyword")}</th><th>{t("In JDs")}</th><th>{t("Status")}</th><th>{t("Proof from resume")}</th></tr></thead>
-              <tbody>
-                {out.keywords.map((k) => (
-                  <tr key={k.keyword}>
-                    <td>{k.keyword}</td>
-                    <td className="n">{k.jdCount} / {state.profile.targetJDs.length}</td>
-                    <td><span className={`badge ${k.status === "covered" ? "good" : k.status === "terminology_gap" ? "warn" : "bad"}`}>{t(k.status === "covered" ? "Covered" : k.status === "terminology_gap" ? "Wording gap" : "Needs confirmation")}</span></td>
-                    <td><Quote bare e={k.proof} failed={health.check.quoteCheck.failed} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            <div className="tw">
+              <table>
+                <thead><tr><th>{t("Keyword")}</th><th>{t("In JDs")}</th><th>{t("Status")}</th><th>{t("Proof from resume")}</th></tr></thead>
+                <tbody>
+                  {out.keywords.map((k) => (
+                    <tr key={k.keyword}>
+                      <td>{k.keyword}</td>
+                      <td className="n">{k.jdCount} / {state.profile.targetJDs.length}</td>
+                      <td><span className={`badge ${k.status === "covered" ? "good" : k.status === "terminology_gap" ? "warn" : "bad"}`}>{t(k.status === "covered" ? "Covered" : k.status === "terminology_gap" ? "Wording gap" : "Needs confirmation")}</span></td>
+                      <td><Quote bare e={k.proof} failed={health.check.quoteCheck.failed} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
           <div className="plain">
             <h3>{t("Suggested resume, full document")}</h3>
             <p className="sub">{t("Reviewed like a contract: deletions and additions are both marked. Accept, reject or edit each one, then download in your original file's format.")}</p>
             <ResumeReview text={state.profile.resumeText} changes={stale ? out.changes.filter((c) => state.profile.resumeText.includes(c.find)) : out.changes} exportQuery="scope=profile" busyKey="apply-profile" onApply={applyChanges} />
           </div>
-          <AuditBox r={health.check} title="Review of the assessment and resume changes" />
+          <details>
+            <summary>{t("Fidelity review")}{flagged > 0 && ` (${flagged} ${t("flagged")})`}</summary>
+            {health.panelAudit && <AuditBox r={health.panelAudit} title="Review of the three scores" />}
+            <AuditBox r={health.check} title="Review of the assessment and resume changes" />
+          </details>
         </div>
   );
 
