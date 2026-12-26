@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- **Interview coach.** What questions use is one line with a "Change" pop-up, the hint is a link, "Get feedback" says why it is unavailable, and practice history is a list that asks before deleting. Every drop-down has its own arrow with room around it. Fixed the coaching and weekly report boxes that the score card change had squeezed sideways.
 - **Tracker as a list.** One line per application with its status and posting link; the other fields open below and are changed in a pop-up with Save. Deleting asks first, statuses read "Applied", "HR contact", "Interviewing" and "Rejected", and the Google Sheet link has its own box below. Notes take several lines, for keeping a record of each interview round. Without a job link, "Open posting" and "Analyze" say what is missing when pressed.
 - **Three scores.** Each card is a single button showing the name and score; the verdict appears once, strengths and gaps are shown in full with the source text folded, internal labels are no longer printed, and "?" in Profile fit now says "Needs confirmation".
 - **Entry details.** Fields you can fill show "—" when empty, "Edit details" is a link below them with the saved date, and "Track this company" is now "Add to companies", so it is not confused with the tracker.

@@ -214,7 +214,7 @@ export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string }
     <div className="plain">
       <div className="revs">
         {panel.map((p) => (
-          <button type="button" className="rev" key={p.reviewer} aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>
+          <button type="button" className="score" key={p.reviewer} aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>
             <span className="grow">{p.reviewer}</span>
             <b className="n">{p.score}</b>
             <span aria-hidden="true">{open === p.reviewer ? "▴" : "▾"}</span>

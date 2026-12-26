@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CoachCategory, CoachData, CoachItem, CoachMode, CoachPrompt } from "@/lib/schemas";
+import { ConfirmDelete, Dialog, Row, useOpen } from "./list";
 import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
 const CATS: [CoachCategory | "auto", string][] = [
@@ -48,9 +49,14 @@ export function CoachTab() {
   const [bankMode, setBankMode] = useState<"file" | "link" | "paste">("file");
   const [bankInput, setBankInput] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [sources, setSources] = useState(false);
+  // The question whose hint is showing, so a new question starts with it hidden.
+  const [hintFor, setHintFor] = useState("");
+  const { open, toggle } = useOpen();
+  const [removing, setRemoving] = useState<CoachItem | null>(null);
   const rec = useRef<Recognition | null>(null);
 
-  const [, modeLabel, limit, [lo, hi]] = MODES.find((m) => m[0] === mode)!;
+  const [, , limit, [lo, hi]] = MODES.find((m) => m[0] === mode)!;
 
   useEffect(() => {
     if (!running) return;
@@ -137,9 +143,15 @@ export function CoachTab() {
   const jobNames = state.analyses.filter((a) => jdIds.includes(a.id)).map((a) => a.analysis.output.meta.company || t("Untitled"));
 
   const material = (
-      <details>
-        <summary className="sub">{t("Jobs to practise for")}: {jobNames.join(", ") || t("None")}. {t("Story bank")}: {coach.storyBank.text ? coach.storyBank.name : t("None")}</summary>
-        <div className="g2" style={{ marginTop: 12 }}>
+    <>
+      <div className="row">
+        <span className="sub">{t("Questions use")}{lang === "en" ? ": " : "："}{coach.storyBank.text ? `${t("Resume")}${lang === "en" ? ", " : "、"}${t("Story bank")}` : t("Resume")}{lang === "en" ? ". " : "。"}{t("Jobs to practise for")}{lang === "en" ? ": " : "："}{jobNames.join(", ") || t("None")}</span>
+        <button type="button" className="textlink" onClick={() => setSources(true)}>{t("Change")}</button>
+      </div>
+      {sources && (
+      <Dialog title={t("What questions use")} onClose={() => setSources(false)}>
+        <h2>{t("What questions use")}</h2>
+        <div className="plain">
           <div className="f">
             <span>{t("Story bank")}</span>
             {coach.storyBank.text ? (
@@ -193,7 +205,10 @@ export function CoachTab() {
             )}
           </div>
         </div>
-      </details>
+        <div className="row"><button type="button" className="btn p" onClick={() => setSources(false)}>{t("Done")}</button></div>
+      </Dialog>
+      )}
+    </>
   );
 
   const practice = (
@@ -224,11 +239,10 @@ export function CoachTab() {
               </div>
               <p className="qq" style={{ fontWeight: 600 }}>{prompt.question}</p>
               {(prompt.storyHint || prompt.why) && (
-                <details className="sub">
-                  <summary>{t("Hint")}</summary>
-                  {prompt.storyHint && <p>{prompt.storyHint}</p>}
-                  {prompt.why && <p>{prompt.why}</p>}
-                </details>
+                <>
+                  <div><button type="button" className="textlink" aria-expanded={hintFor === prompt.question} onClick={() => setHintFor(hintFor === prompt.question ? "" : prompt.question)}>{t(hintFor === prompt.question ? "Hide hint" : "Show hint")}</button></div>
+                  {hintFor === prompt.question && <div className="sub">{prompt.storyHint && <p>{prompt.storyHint}</p>}{prompt.why && <p>{prompt.why}</p>}</div>}
+                </>
               )}
             </div>
 
@@ -237,14 +251,16 @@ export function CoachTab() {
                 <div className="row">
                   <button type="button" className="btn" onClick={() => (running ? stopAll() : setRunning(true))}>{t(running ? "Stop timer" : "Start timer")}</button>
                   <button type="button" className="btn" onClick={dictate}>{t(listening ? "Stop dictation" : "Dictate answer")}</button>
+                  <span className="grow" />
                   <b style={{ fontVariantNumeric: "tabular-nums", color: seconds > limit ? "var(--bad)" : "inherit" }}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} / {Math.floor(limit / 60)}:{String(limit % 60).padStart(2, "0")}</b>
-                  <span className="sub">{t(modeLabel)}: {lo}–{hi} {t("words")}{mode === "30s" ? `, ${t("about 5 sentences")}` : ""}</span>
                 </div>
                 <textarea id="coach-answer" aria-label={t("Your answer")} style={{ minHeight: mode === "30s" ? 120 : 220 }} placeholder={t("Speak with dictation or type your answer in English.")} value={answer} onChange={(e) => setAnswer(e.target.value)} />
                 <div className="row">
-                  <Btn primary busyKey="coach-feedback" disabled={count < 8} onClick={feedback}>{t("Get feedback")}</Btn>
-                  <span className={`sub grow${count > hi ? " badge bad" : ""}`}>{count} {t("words")}</span>
+                  <span className="grow"><span className={count > hi ? "badge bad" : "sub"}>{count} {t("words")}</span> <span className="sub">({t("Aim for")} {lo}–{hi}{mode === "30s" ? `, ${t("about 5 sentences")}` : ""})</span></span>
                   <Btn small busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
+                  {count < 8
+                    ? <button type="button" className="btn p off" onClick={() => toast(t("Write at least 8 words to get feedback."))}>{t("Get feedback")}</button>
+                    : <Btn primary busyKey="coach-feedback" onClick={feedback}>{t("Get feedback")}</Btn>}
                 </div>
                 <Working busyKey="coach-feedback" />
                 {previous && (
@@ -331,7 +347,7 @@ export function CoachTab() {
               <button type="button" className="btn s" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
             </div>
             <div className="row">{Object.entries(rep.counts).map(([k, v]) => <span className="chip" key={k}>{t(CAT_NAME[k] ?? k)} {v}</span>)}</div>
-            <div className="revs">
+            <div className="plain">
               {([["Recurring strengths", rep.output.strengths], ["Weak areas", rep.output.weakAreas], ["Prepare next", rep.output.prepare]] as const).map(([title, list]) => (
                 <div className="rev" key={title}><b>{t(title)}</b>{list.length ? <ul>{list.map((x) => <li key={x}>{t(WEAK[x.replace(/ \(\d+x\)$/, "")] ?? x)}{/ \(\d+x\)$/.exec(x)?.[0] ?? ""}</li>)}</ul> : <span className="sub">{t("None")}</span>}</div>
               ))}
@@ -344,22 +360,20 @@ export function CoachTab() {
         {coach.items.length === 0 ? (
           <p className="sub">{t("No practice yet. Your answers and scores will be listed here.")}</p>
         ) : (
-          <div className="tw">
-            <table>
-              <thead><tr><th>{t("Date")}</th><th>{t("Category")}</th><th>{t("Question")}</th><th>{t("Length")}</th><th>{t("Score")}</th><th /></tr></thead>
-              <tbody>
-                {items.map((i) => (
-                  <tr key={i.id}>
-                    <td style={{ whiteSpace: "nowrap" }}>{i.at.slice(0, 10)}</td>
-                    <td>{t(CAT_NAME[i.category])}</td>
-                    <td>{i.question}<br /><span className="sub">{i.feedback.headline}</span></td>
-                    <td style={{ whiteSpace: "nowrap" }}>{t(i.mode === "30s" ? "30 seconds" : "2 minutes")}</td>
-                    <td className="n">{i.feedback.score}</td>
-                    <td><button type="button" className="btn s" aria-label={t("Delete")} onClick={() => removeItem(i.id)}>✕</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div>
+            {items.map((i) => (
+              <Row
+                key={i.id}
+                open={open === i.id}
+                onToggle={() => toggle(i.id)}
+                onRemove={() => setRemoving(i)}
+                head={<><b>{i.question}</b><span className="sub"><span className="nowrap">{i.at.slice(0, 10)}</span>, {t(CAT_NAME[i.category])}, {t(i.mode === "30s" ? "30 seconds" : "2 minutes")}</span></>}
+                actions={<span className="sub">{t("Score")} <b>{i.feedback.score}</b></span>}
+              >
+                <p>{i.feedback.headline}</p>
+                <p className="msg">{i.answer}</p>
+              </Row>
+            ))}
             {moreItems}
           </div>
         )}
@@ -375,6 +389,7 @@ export function CoachTab() {
         items={[{ id: "practice", label: t("Practice") }, { id: "history", label: t("History and weekly report") }]}
         panes={{ practice, history }}
       />
+      {removing && <ConfirmDelete title={t("Delete this practice answer?")} name={removing.question} onDelete={() => removeItem(removing.id)} onClose={() => setRemoving(null)} />}
     </div>
   );
 }
