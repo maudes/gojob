@@ -362,12 +362,12 @@ function Companies() {
           {detail.people && (
             <>
               <h3>{t("People to reach")}</h3>
-              <p className="sub">{t("Found through public web search. Titles can be out of date, so open each profile before sending.")}</p>
+              <p className="sub">{t("Open each profile to check it before sending.")}</p>
               <PeopleList
+                onSave={(person, message, text) => post("save-message", { kind: "editMessage", id: detail.id, person, message, text })}
                 targets={detail.people.output.targets}
                 action={(p) => <button type="button" className="btn s" onClick={() => { commit(detail.id, { contact: `${p.name}, ${p.title}` }); toast(t("Saved as the contact for this company.")); }}>{t("Save as my contact for this company")}</button>}
               />
-              <p className="sub">{detail.people.output.note}</p>
               <AuditBox r={detail.people} />
             </>
           )}

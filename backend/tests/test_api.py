@@ -463,3 +463,47 @@ def test_one_pager_is_served_cut_off_from_the_app(client, saved):
     policy = page.headers["content-security-policy"]
     assert "sandbox allow-scripts" in policy and "allow-same-origin" not in policy
     assert "connect-src https:" in policy and "form-action 'none'" in policy
+
+
+def networking_record(client) -> dict:
+    record = analyze(client)
+    res = client.post("/api/run", json={"kind": "action", "lang": "en", "id": record["id"], "action": "networking"})
+    assert res.status_code == 200, res.text
+    return res.json()["record"]
+
+
+def test_an_edited_message_is_saved_beside_the_original(client, saved):
+    record = networking_record(client)
+    original = record["actions"]["networking"]["output"]["targets"][0]["messages"][1]["text"]
+    body = {"kind": "editMessage", "id": record["id"], "person": 0, "message": 1, "text": "  Hi Ana, which ecosystem matters most?  "}
+    res = client.post("/api/run", json=body)
+    assert res.status_code == 200, res.text
+    message = res.json()["record"]["actions"]["networking"]["output"]["targets"][0]["messages"][1]
+    assert message["edited"] == "Hi Ana, which ecosystem matters most?"
+    assert message["text"] == original
+    res = client.post("/api/run", json={**body, "text": original})
+    assert "edited" not in res.json()["record"]["actions"]["networking"]["output"]["targets"][0]["messages"][1]
+    assert client.post("/api/run", json={**body, "person": 9}).status_code == 404
+
+
+def test_setting_a_contact_updates_the_tracker_row_for_that_job(client, saved):
+    record = networking_record(client)
+    meta = record["analysis"]["output"]["meta"]
+    client.post("/api/tracker", json={"company": "Another Co", "position": "PM"})
+    body = {"kind": "setTarget", "id": record["id"], "target": "Ana, Head of Product"}
+    res = client.post("/api/run", json=body)
+    assert res.json()["updated"] == 0
+    client.post("/api/tracker", json={"company": meta["company"], "position": meta["title"]})
+    res = client.post("/api/run", json=body)
+    assert res.json()["updated"] == 1
+    contacts = {row["company"]: row["networkTarget"] for row in res.json()["tracker"]}
+    assert contacts == {"Another Co": "", meta["company"]: "Ana, Head of Product"}
+
+
+def test_an_edited_message_is_saved_for_a_target_company(client, saved):
+    res = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": "Sample Home Co"}})
+    cid = res.json()["scout"]["companies"][0]["id"]
+    client.post("/api/scout", json={"kind": "people", "id": cid})
+    res = client.post("/api/scout", json={"kind": "editMessage", "id": cid, "person": 0, "message": 0, "text": "Hi Ana, one question?"})
+    assert res.status_code == 200, res.text
+    assert res.json()["scout"]["companies"][0]["people"]["output"]["targets"][0]["messages"][0]["edited"] == "Hi Ana, one question?"

@@ -155,6 +155,10 @@ ins { background: var(--good-soft); color: var(--good); text-decoration: none; b
 .qcard .qq { font-size: 14px; font-weight: 600; line-height: 1.4; letter-spacing: -0.012em; }
 .qcard .back { padding: 14px 16px 16px; border-top: 1px solid var(--line); display: grid; gap: 9px; font-size: 13px; }
 .grp { font: 600 13px var(--body); color: var(--muted); margin-top: 8px; }
+.person summary { cursor: pointer; }
+.person summary > .row { display: inline-flex; width: calc(100% - 20px); vertical-align: top; }
+.person .who { display: grid; min-width: min(14em, 100%); }
+.person > .plain { margin-top: 10px; }
 input.round { width: 180px; }
 .wait { min-width: 12em; }
 iframe.onepager { width: 100%; height: 720px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--line); }

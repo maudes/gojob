@@ -279,7 +279,8 @@ export const ZH: Record<string, string> = {
   "Uses web sources, so it is marked as external research rather than fidelity-approved. Check the numbered sources before quoting a figure.": "使用網路來源，因此標示為外部調研，不經忠實度審查。引用數字前請先核對編號來源。",
   "Search for people": "搜尋人選",
   "Searches the web for people at this company and drafts two messages for each.": "上網搜尋這間公司的人選，並為每位草擬兩則訊息。",
-  "Found through public web search. Titles can be out of date, so open each profile before sending.": "透過公開網路搜尋找到。職稱可能過時，傳訊息前請先打開對方檔案確認。",
+  "Open each profile to check it before sending.": "寄出前先打開對方檔案確認。",
+  "No API key, so this result is kept.": "沒有 API key，保留現有結果。",
   "Contact for this job": "此職缺的聯絡對象",
   "Hiring manager / HR": "用人主管／HR",
   "Team member": "團隊成員",
@@ -287,8 +288,9 @@ export const ZH: Record<string, string> = {
   "Open LinkedIn profile": "開啟 LinkedIn 檔案",
   "Message": "訊息",
   "question": "個問號",
-  "Save to tracker as my contact for this job": "存到追蹤表，作為此職缺的聯絡對象",
-  "Saved. This person now fills the Network target column for this job in the tracker.": "已儲存。追蹤表中此職缺的「人脈目標」欄會填入這個人。",
+  "Set as my contact for this job": "設為此職缺的聯絡對象",
+  "Saved. The tracker row for this job is updated.": "已儲存，追蹤表中的這個職缺已更新。",
+  "Saved. It goes into the tracker when you log the application.": "已儲存，登錄應徵時會帶入追蹤表。",
 
   // Tracker
   "Application tracker": "投遞追蹤表",

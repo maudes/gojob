@@ -231,7 +231,7 @@ export const Networking = z.object({
       title: z.string(),
       profileUrl: z.string(),
       why: z.string(),
-      messages: z.array(z.object({ angle: z.string(), text: z.string() })),
+      messages: z.array(z.object({ angle: z.string(), text: z.string(), edited: z.string().optional() })),
     }),
   ),
   note: z.string(),

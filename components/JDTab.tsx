@@ -270,7 +270,7 @@ function ceilingText(c: NonNullable<AnalysisRecord["ceiling"]>, t: (s: string) =
 }
 
 function FollowUp({ record, kind, resume, onReassess, changed }: { record: AnalysisRecord; kind: ActionKind; resume: string; onReassess: () => void; changed: boolean }) {
-  const { t, run, lang, putRecord, toast, state } = useApp();
+  const { t, run, lang, putRecord, toast, state, patch } = useApp();
   const [input, setInput] = useState(kind === "coverLetter" ? (record.actions.coverLetter?.input ?? "") : "");
   const [edit, setEdit] = useState<string | null>(null);
   const [drafted, setDrafted] = useState(false);
@@ -286,7 +286,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       setDrafted(false);
       setAskRewrite(false);
     });
-  const retry = (runs: number) => <RetryButton runs={runs} feature={kind} busyKey={busyKey} onRetry={generate} />;
+  const retry = (r: { runs: number; demo: boolean }) => <RetryButton runs={r.runs} demo={r.demo} feature={kind} busyKey={busyKey} onRetry={generate} />;
   const start = (label: string, hint: string) => (
     <div className="plain">
       <div className="row"><Btn primary busyKey={busyKey} onClick={generate}>{t(label)}</Btn><span className="sub">{t(hint)}</span></div>
@@ -327,7 +327,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         <div className="row">
           {!r.demo && !r.approved && <span className="badge bad">{t("Failed the fidelity review. Check the flagged items before accepting.")}</span>}
           <span className="grow" />
-          {record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r.runs)}
+          {record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r)}
         </div>
         <Working busyKey={busyKey} />
         {questions.length > 0 && (
@@ -417,7 +417,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         {drafted && <p className="note">{t("AI draft from your resume. Change it into your own words before writing.")}</p>}
         <div className="row">
           {saved && r ? (
-            <RetryButton runs={r.runs} feature={kind} busyKey={busyKey} onRetry={() => (dirty || r.edited ? setAskRewrite(true) : generate())} label="Rewrite" disabled={!input.trim()} quiet={dirty} />
+            <RetryButton runs={r.runs} demo={r.demo} feature={kind} busyKey={busyKey} onRetry={() => (dirty || r.edited ? setAskRewrite(true) : generate())} label="Rewrite" disabled={!input.trim()} quiet={dirty} />
           ) : (
             <Btn primary busyKey={busyKey} disabled={!input.trim()} onClick={generate}>{t("Write cover letter")}</Btn>
           )}
@@ -490,7 +490,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         <div className="row">
           <span className="grow">{unproven > 0 && <span className="badge bad">{fill(t("{n} of {total} questions have no resume evidence"), { n: unproven, total: r.output.questions.length })}</span>}</span>
           <button type="button" className="btn s" onClick={toggleAll}>{t(allOpen ? "Close all" : "Open all")}</button>
-          {retry(r.runs)}
+          {retry(r)}
         </div>
         <Working busyKey={busyKey} />
         <details>
@@ -574,17 +574,23 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (!r) return start("Search for people", "Searches the web for people at this company and drafts two messages for each.");
   const setTarget = (target: string) =>
     run("target", async () => {
-      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "setTarget", lang, id: record.id, target });
+      const res = await send<{ record: AnalysisRecord; updated: number; tracker: TrackerRow[] }>("POST", "/api/run", { kind: "setTarget", lang, id: record.id, target });
       putRecord(res.record);
-      toast(t("Saved. This person now fills the Network target column for this job in the tracker."));
+      patch({ tracker: res.tracker });
+      toast(t(res.updated ? "Saved. The tracker row for this job is updated." : "Saved. It goes into the tracker when you log the application."));
+    });
+  const saveMessage = (person: number, message: number, text: string) =>
+    run("save-message", async () => {
+      const res = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "editMessage", id: record.id, person, message, text });
+      putRecord(res.record);
+      return true;
     });
   return (
     <div className="plain">
-      <div className="row"><span className="sub grow">{t("Found through public web search. Titles can be out of date, so open each profile before sending.")}</span>{retry(r.runs)}</div>
+      <div className="row"><span className="sub grow">{t("Open each profile to check it before sending.")}</span>{retry(r)}</div>
       <Working busyKey={busyKey} />
       {record.networkTarget && <p className="sub"><b>{t("Contact for this job")}</b>: {record.networkTarget}</p>}
-      <PeopleList targets={r.output.targets} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Save to tracker as my contact for this job")}</Btn>} />
-      <p className="sub">{r.output.note}</p>
+      <PeopleList targets={r.output.targets} onSave={saveMessage} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Set as my contact for this job")}</Btn>} />
       <AuditBox r={r} />
     </div>
   );

@@ -110,6 +110,22 @@ def _view(record: dict, profile: dict) -> dict:
     return {**record, "ceiling": scoring.fit_ceiling(record, profile["resumeText"])}
 
 
+def edit_message(found: dict | None, body: dict) -> None:
+    """Keep the candidate's wording beside the agent's original. Empty, or the original again, removes it."""
+    try:
+        person, number = body.get("person"), body.get("message")
+        if person < 0 or number < 0:
+            raise IndexError
+        message = found["output"]["targets"][person]["messages"][number]
+    except (TypeError, KeyError, IndexError):
+        raise fail("That message is no longer in the list.", 404) from None
+    text = str(body.get("text") or "").strip()[:2000]
+    if text and text != message["text"].strip():
+        message["edited"] = text
+    else:
+        message.pop("edited", None)
+
+
 @app.post("/api/run")
 def run(req: R.RunBody) -> dict:
     body = req.body()
@@ -177,7 +193,26 @@ def run(req: R.RunBody) -> dict:
         return {"record": _view(save(apply_reanalysis), profile), "changed": changed}
 
     if kind == "setTarget":
-        return {"record": _view(save(lambda r: r.__setitem__("networkTarget", str(body.get("target") or "")[:200])), profile)}
+        target = str(body.get("target") or "")[:200]
+        record = save(lambda r: r.__setitem__("networkTarget", target))
+        meta = record["analysis"]["output"]["meta"]
+
+        def same_job(row: dict) -> bool:
+            if record["jdUrl"] and row["jobLink"]:
+                return row["jobLink"] == record["jdUrl"]
+            return (row["company"], row["position"]) == (meta["company"], meta["title"])
+
+        def fill_tracker(d: dict) -> tuple[int, list]:
+            rows = [r for r in d["tracker"] if same_job(r)]
+            for row in rows:
+                row["networkTarget"] = target
+            return len(rows), d["tracker"]
+
+        updated, tracker = update_db(fill_tracker)
+        return {"record": _view(record, profile), "updated": updated, "tracker": tracker}
+
+    if kind == "editMessage":
+        return {"record": _view(save(lambda r: edit_message(r["actions"].get("networking"), body)), profile)}
 
     if kind == "saveAnswers":
         answers = {q[:500]: a.strip()[:2000] for q, a in (body.get("answers") or {}).items() if a.strip()}
@@ -598,6 +633,14 @@ def scout(req: R.ScoutBody) -> dict:
             return d["scout"]
 
         return {"scout": update_db(mark)}
+
+    if kind == "editMessage":
+        def edit_company(d: dict) -> dict:
+            row = next((c for c in d["scout"]["companies"] if c["id"] == body.get("id")), None)
+            edit_message((row or {}).get("people"), body)
+            return d["scout"]
+
+        return {"scout": update_db(edit_company)}
 
     if kind in ("checkCompany", "people"):
         need_profile(profile)
