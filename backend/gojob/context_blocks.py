@@ -80,6 +80,8 @@ def scout_settings_block(s: dict, previous: str) -> str:
         "<SCAN_SETTINGS>",
         f"Regions to scan (one search round each): {'; '.join(s['regions']) or 'Global'}",
         f"Working languages accepted: {', '.join(s['languages']) or 'English'}",
+        f"Industries to search: {', '.join(s['industries'])}" if s.get("industries") else "",
+        f"Nice to have: {'; '.join(wanted)}" if (wanted := [n for key, n in (("visaSupport", "visa sponsorship"), ("relocation", "relocation support")) if s.get(key)]) else "",
         f"Notes from the candidate: {s['notes'].strip()}" if s["notes"].strip() else "",
         f"Today: {date.today().isoformat()}",
         "</SCAN_SETTINGS>",
@@ -89,8 +91,10 @@ def scout_settings_block(s: dict, previous: str) -> str:
 
 
 
-def scout_unwanted_block(names: list[str]) -> str:
-    return "\n".join(["<NOT_WANTED_COMPANIES>", *[f"- {n}" for n in names], "</NOT_WANTED_COMPANIES>"]) if names else ""
+def scout_unwanted_block(values: list[str], part: str) -> str:
+    """Company names or job links the candidate already has or turned down."""
+    tag = "NOT_WANTED_JOBS" if part == "jobs" else "NOT_WANTED_COMPANIES"
+    return "\n".join([f"<{tag}>", *[f"- {v}" for v in values], f"</{tag}>"]) if values and part != "brief" else ""
 
 
 def scout_refresh_block(part: str, direction: list[dict], shown: list[str]) -> str:

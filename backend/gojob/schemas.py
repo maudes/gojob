@@ -432,6 +432,6 @@ class CompanyOpenings(Model):
 # ---------- Plain constants ----------
 
 TRACKER_STATUSES = ("Apply", "HR", "Interview", "Reject")
-WISH_DECISIONS = ("Deciding", "Will apply", "Applied", "Pass")
-COMPANY_STATUSES = ("Watching", "Reached out", "In conversation", "Paused")
+WISH_DECISIONS = ("Unsure", "Want to apply", "Applied", "Pass")  # "Applied" is only ever carried over from older data
+COMPANY_STATUSES = ("Not started", "Looking", "Contacted")  # where the search for a contact there stands
 ACTION_KINDS = ("fineTune", "coverLetter", "interview", "networking", "onePager")

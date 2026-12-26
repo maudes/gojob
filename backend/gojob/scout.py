@@ -29,7 +29,7 @@ AUDIT_NOTE = (
 
 
 def default_settings(profile: dict) -> dict:
-    return {"regions": profile["regions"] or ["Global remote"], "languages": ["English"], "notes": ""}
+    return {"regions": profile["regions"] or ["Global remote"], "languages": ["English"], "industries": profile["domains"][:6], "visaSupport": True, "relocation": True, "notes": ""}
 
 
 def keep_linked(items: list[dict]) -> tuple[list[dict], int]:
@@ -77,7 +77,7 @@ def _demo_report(profile: dict, settings: dict, used: set[str]) -> dict:
     heats = ["steady", "warming", "unknown"]
     first_region = settings["regions"][0] if settings["regions"] else "Remote"
     return {
-        "headline": "A real scan searches each region for openings and market signals that fit your profile.",
+        "headline": "A real run summarises the market signals in each region that fit your profile.",
         "direction": [
             {"theme": domain, "searchFor": f"{role} roles close to the work this resume line shows.", "proof": proof},
         ],
@@ -103,45 +103,64 @@ def _demo_report(profile: dict, settings: dict, used: set[str]) -> dict:
     }
 
 
-def _wanted(companies: list[dict], unwanted: list[str]) -> list[dict]:
-    """Drop companies the candidate already follows or has turned down."""
-    gone = {n.strip().lower() for n in unwanted}
-    return [c for c in companies if c["company"].strip().lower() not in gone]
+def _with_undecided(found: list[dict], undecided: list[dict], key: str) -> list[dict]:
+    """New suggestions first, then the ones still waiting for a decision, each one once."""
+    seen = {c[key].strip().lower() for c in found}
+    return found + [c for c in undecided if c[key].strip().lower() not in seen]
 
 
-def _with_undecided(found: list[dict], undecided: list[dict]) -> list[dict]:
-    """New suggestions first, then the ones still waiting for a decision, each company once."""
-    names = {c["company"].strip().lower() for c in found}
-    return found + [c for c in undecided if c["company"].strip().lower() not in names]
+def _made_up_url() -> str:
+    return f"https://example.com/jobs/sample-{random.randrange(16**8):08x}"
 
 
-def run_scout(profile: dict, settings: dict, history: list[dict], lang: P.Lang, runs: int, unwanted: list[str] = [], undecided: list[dict] = []) -> dict:
+# What each search fills in. Everything else in its result stays empty.
+_PARTS = {"brief": ("headline", "direction", "regions", "unreachable"), "jobs": ("jobs", "unreachable"), "companies": ("companies", "unreachable")}
+
+
+def search(profile: dict, settings: dict, part: str, lang: P.Lang, runs: int, *, history: list[dict] = [], direction: list[dict] = [],
+           unwanted: list[str] = [], undecided: list[dict] = []) -> dict:
+    """One search: the market brief, new openings or new companies.
+
+    `unwanted` holds the company names or job links already in the list or turned down; `undecided`, the
+    suggestions of this kind still waiting for an answer.
+    """
     at = now_iso()
+    empty = {"headline": "", "direction": [], "regions": [], "jobs": [], "companies": [], "weekly": "", "priorities": [], "unreachable": []}
+    gone = {n.strip().lower() for n in unwanted}
+    key = "url" if part == "jobs" else "company"
+
+    def pick(found: dict) -> dict:
+        output = {**empty, **{k: found[k] for k in _PARTS[part]}}
+        if part != "brief":
+            fresh = [x for x in output[part] if x[key].strip().lower() not in gone]
+            output[part] = _with_undecided(fresh[: MAX_JOBS if part == "jobs" else MAX_COMPANIES], undecided, key)
+        return output
+
     if not has_credentials():
-        used = {n.strip().lower() for n in [*unwanted, *(c["company"] for c in undecided)]}
-        output = _demo_report(profile, settings, used)
-        output["companies"] = _with_undecided(_wanted(output["companies"], unwanted), undecided)
+        used = gone | {c["company"].strip().lower() for c in undecided} if part == "companies" else set()
+        made_up = _demo_report(profile, settings, used)
+        made_up["jobs"] = [{**j, "url": _made_up_url()} for j in made_up["jobs"]]
+        output = pick(made_up)
         return {**demo_audit(), "output": output, "links": {j["url"]: "sample" for j in output["jobs"]}, "dropped": 0, "at": at, "runs": runs, "meta": stamp()}
+
     week_ago = datetime.now(timezone.utc).timestamp() - 7 * 86400
     previous = "\n".join(
         f"{h['at'][:10]}: {h['headline']} | {', '.join(f'{r['region']}={r['heat']}' for r in h['regions'])}"
         for h in history
         if datetime.fromisoformat(h["at"].replace("Z", "+00:00")).timestamp() >= week_ago
     )
-    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, previous)}\n{P.scout_unwanted_block(unwanted)}"
-    text = run_with_search(system=P.system(P.skill("scout"), lang), user=context, max_searches=min(30, 8 + len(settings["regions"]) * 4), max_tokens=24000)
+    context = "\n".join([P.profile_block(profile), P.scout_settings_block(settings, previous), P.scout_unwanted_block(unwanted, part)])
+    user = f"{context}\n{P.scout_refresh_block('regions' if part == 'brief' else part, direction, [c[key] for c in undecided])}"
+    text = run_with_search(system=P.system(P.skill("scout"), lang), user=user, max_searches=min(30, 8 + len(settings["regions"]) * 4), max_tokens=24000 if part == "jobs" else 12000)
     try:
         parsed = ScoutReport.model_validate(parse_loose_json(text, "headhunter agent")).dump()
     except ValueError as err:
         raise AgentError("The headhunter agent did not return a usable list. Retry.") from err
-    jobs, dropped = keep_linked(parsed["jobs"])
-    output = {**parsed, "jobs": jobs[:MAX_JOBS], "companies": _with_undecided(_wanted(parsed["companies"], unwanted)[:MAX_COMPANIES], undecided)}
-    sources = {"resume": redact(profile["resumeText"]), "jd": ""}
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        audit_f = pool.submit(with_audit, produce=lambda _e: output, context=context, lang=lang, repair=False, note=AUDIT_NOTE, check=lambda o: check_quotes(o, sources))
-        links_f = pool.submit(verify_links, [j["url"] for j in output["jobs"]])
-        audit, links = audit_f.result(), links_f.result()
-    audit.pop("output")
+    dropped = 0
+    if part == "jobs":
+        parsed["jobs"], dropped = keep_linked(parsed["jobs"])
+    output = pick(parsed)
+    audit, links = _audit_and_links(output, context, profile, lang, [j["url"] for j in output["jobs"]])
     return {**audit, "output": output, "links": links, "dropped": dropped, "at": at, "runs": runs, "meta": stamp()}
 
 
@@ -153,49 +172,6 @@ def _audit_and_links(output: dict, context: str, profile: dict, lang: P.Lang, ur
         audit, links = audit_f.result(), links_f.result()
     audit.pop("output")
     return audit, links
-
-
-def refresh_part(profile: dict, settings: dict, report: dict, part: str, lang: P.Lang, unwanted: list[str] = [], undecided: list[dict] = []) -> dict:
-    """Replace only the openings or only the companies with items not shown before in this scan."""
-    old = report["output"]
-    shown = dict(report.get("shown") or {"jobs": [], "companies": []})
-    current = [j["url"] for j in old["jobs"]] if part == "jobs" else [c["company"] for c in old["companies"]]
-    shown[part] = list(dict.fromkeys([*shown.get(part, []), *current]))
-    refreshes = report.get("refreshes", 0) + 1
-
-    if not has_credentials():
-        used = {n.strip().lower() for n in [*unwanted, *shown["companies"], *(c["company"] for c in undecided)]}
-        fresh = _demo_report(profile, settings, used)
-        if part == "jobs":
-            items = [{**j, "url": f"{j['url']}-r{refreshes}"} for j in fresh["jobs"]]
-            links = {j["url"]: "sample" for j in items}
-        else:
-            items = fresh["companies"]
-            links = report["links"]
-        if part == "companies":
-            items = _with_undecided(items, undecided)
-        return {**report, "output": {**old, part: items}, "links": links, "shown": shown, "refreshes": refreshes}
-
-    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, '')}\n{P.scout_unwanted_block(unwanted)}"
-    user = f"{context}\n{P.scout_refresh_block(part, old.get('direction') or [], shown[part])}"
-    text = run_with_search(system=P.system(P.skill("scout"), lang), user=user, max_searches=12, max_tokens=12000)
-    try:
-        parsed = ScoutReport.model_validate(parse_loose_json(text, "headhunter agent")).dump()
-    except ValueError as err:
-        raise AgentError("The headhunter agent did not return a usable list. Retry.") from err
-    dropped = report.get("dropped", 0)
-    if part == "jobs":
-        kept, dropped = keep_linked(parsed["jobs"])
-        seen = set(shown["jobs"])
-        items = [j for j in kept if j["url"] not in seen][:MAX_JOBS]
-    else:
-        seen = {c.strip().lower() for c in shown["companies"]}
-        items = _wanted([c for c in parsed["companies"] if c["company"].strip().lower() not in seen], unwanted)[:MAX_COMPANIES]
-    if part == "companies":
-        items = _with_undecided(items, undecided)
-    output = {**old, part: items}
-    audit, links = _audit_and_links(output, context, profile, lang, [j["url"] for j in output["jobs"]])
-    return {**report, **audit, "output": output, "links": links, "dropped": dropped, "shown": shown, "refreshes": refreshes, "meta": stamp()}
 
 
 def check_company(profile: dict, company: dict, lang: P.Lang) -> dict:

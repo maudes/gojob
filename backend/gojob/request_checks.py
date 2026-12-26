@@ -81,6 +81,9 @@ class FeedbackBody(Req):
 class ScoutSettingsBody(Req):
     regions: list[str] | None = None
     languages: list[str] | None = None
+    industries: list[str] | None = None
+    visa_support: bool | None = None
+    relocation: bool | None = None
     notes: str | None = None
 
 
@@ -117,6 +120,8 @@ class ScoutBody(Req):
     message: int | None = None
     text: str | None = None
     name: str | None = None
+    url: str | None = None
+    list: Literal["jobs", "companies"] | None = None
     choice: Literal["watch", "skip"] | None = None
 
 

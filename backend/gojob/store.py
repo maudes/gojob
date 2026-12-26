@@ -17,7 +17,7 @@ from .schemas import Profile
 T = TypeVar("T")
 
 EMPTY_COACH = {"storyBank": {"text": "", "name": "", "updatedAt": None}, "items": [], "report": None}
-EMPTY_SCOUT = {"settings": None, "report": None, "history": [], "wishlist": [], "companies": [], "rejected": []}
+EMPTY_SCOUT = {"settings": None, "report": None, "history": [], "wishlist": [], "companies": [], "rejected": [], "jobSearch": None, "companySearch": None, "rejectedJobs": []}
 
 
 def empty_db() -> dict:
@@ -71,6 +71,13 @@ def _load_raw() -> dict | None:
         return None
 
 
+# Status names used by earlier versions, read as their current equivalents.
+_RENAMED = {
+    "wishlist": ("decision", {"Deciding": "Unsure", "Will apply": "Want to apply"}),
+    "companies": ("status", {"Watching": "Not started", "Paused": "Not started", "Reached out": "Contacted", "In conversation": "Contacted"}),
+}
+
+
 def read_db() -> dict:
     with _lock:
         raw = _load_raw()
@@ -82,6 +89,13 @@ def read_db() -> dict:
         db["profile"] = {**base["profile"], **(raw.get("profile") or {})}
         db["coach"] = {**base["coach"], **(raw.get("coach") or {})}
         db["scout"] = {**base["scout"], **(raw.get("scout") or {})}
+        # One scan used to hold the brief, the openings and the companies together.
+        old_scan = db["scout"]["report"]
+        for key, part in (("jobSearch", "jobs"), ("companySearch", "companies")):
+            if old_scan and key not in (raw.get("scout") or {}) and old_scan["output"].get(part):
+                db["scout"][key] = copy.deepcopy(old_scan)
+        for key, (field, names) in _RENAMED.items():
+            db["scout"][key] = [{**row, field: names.get(row.get(field), row.get(field))} for row in db["scout"][key]]
         db["schemaVersion"] = old_version
         if old_version < config.SCHEMA_VERSION:
             backup = config.DB_FILE.with_name(f"db.v{old_version}.bak.json")

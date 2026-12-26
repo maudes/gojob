@@ -162,16 +162,14 @@ export function Chips(props: { id: string; items: string[]; max: number; onChang
   );
 }
 
-const LABELS: Record<Label, [string, string]> = {
-  confirmed: ["Confirmed", "good"],
-  inference: ["Inference", "warn"],
-  needs_confirmation: ["Needs confirmation", "bad"],
-};
-export function LabelBadge({ label }: { label: Label }) {
-  const { t } = useApp();
-  const [text, cls] = LABELS[label];
-  if (label === "confirmed") return <span className="badge good tick" role="img" aria-label={t(text)} title={t(text)}>✓</span>;
-  return <span className={`badge ${cls}`}>{t(text)}</span>;
+const LABELS: Record<Label, string> = { confirmed: "Confirmed", inference: "Inference", needs_confirmation: "Needs confirmation" };
+
+/** A note about how sure a statement is. Quiet on purpose: coloured pills are for status. */
+export function LabelBadge({ label, bare }: { label: Label; bare?: boolean }) {
+  const { t, lang } = useApp();
+  const text = t(LABELS[label]);
+  // Bracketed when it follows a sentence, so it does not read as part of it.
+  return <span className="lbl">{bare ? text : lang === "en" ? `(${text})` : `（${text}）`}</span>;
 }
 
 /** A verbatim source quote. Turns red when the code-level check could not find it in the source. */

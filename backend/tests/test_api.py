@@ -11,7 +11,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gojob import config, files, model_client, sample_data, scoring, tasks, coach
+from gojob import config, context_blocks, files, model_client, sample_data, scoring, tasks, coach
+from gojob import scout as scout_mod
 from gojob.docx_io import docx_to_text, text_to_docx
 from gojob.api import app
 from gojob.skill_loader import skill
@@ -337,16 +338,9 @@ def test_scout_scan_wishlist_and_companies(client, saved):
     assert scan["report"]["demo"] and len(scan["report"]["output"]["regions"]) == 2 and scan["report"]["meta"]["appVersion"]
     assert scan["history"] == []  # sample scans are not kept as market history
 
-    assert scan["report"]["output"]["direction"][0]["proof"]["source"] == "resume"  # the search direction is read from the resume
-    before = {j["url"] for j in scan["report"]["output"]["jobs"]}
-    fresh = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "jobs"}).json()["scout"]["report"]
-    assert fresh["output"]["jobs"] and not before & {j["url"] for j in fresh["output"]["jobs"]} and before <= set(fresh["shown"]["jobs"])
-    assert fresh["output"]["companies"] == scan["report"]["output"]["companies"]  # the other part is untouched
-    again_c = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
-    assert again_c["output"]["companies"][0]["company"] != scan["report"]["output"]["companies"][0]["company"]
-    assert client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "markets"}).status_code == 400
+    assert scan["report"]["output"]["jobs"] == [] and scan["report"]["output"]["companies"] == []  # the brief lists neither
 
-    job = scan["report"]["output"]["jobs"][0]
+    job = client.post("/api/scout", json={"kind": "find", "lang": "en", "part": "jobs"}).json()["scout"]["jobSearch"]["output"]["jobs"][0]
     saved_job = client.post("/api/scout", json={"kind": "saveJob", "job": job}).json()["scout"]["wishlist"]
     assert len(saved_job) == 1
     assert len(client.post("/api/scout", json={"kind": "saveJob", "job": job}).json()["scout"]["wishlist"]) == 1  # same link is not saved twice
@@ -528,39 +522,68 @@ def test_an_edited_message_is_saved_for_a_target_company(client, saved):
     assert res.json()["scout"]["companies"][0]["people"]["output"]["targets"][0]["messages"][0]["edited"] == "Hi Ana, one question?"
 
 
-def scan_once(client):
-    return client.post("/api/scout", json={"kind": "run", "lang": "en"}).json()["scout"]
+def find(client, part):
+    return client.post("/api/scout", json={"kind": "find", "lang": "en", "part": part}).json()["scout"]
 
 
-def test_a_suggested_company_you_keep_joins_the_list_with_its_signal(client, saved):
-    suggestion = scan_once(client)["report"]["output"]["companies"][0]
-    scout = client.post("/api/scout", json={"kind": "decide", "name": suggestion["company"], "choice": "watch"}).json()["scout"]
-    row = scout["companies"][0]
-    assert row["company"] == suggestion["company"] and row["signal"] == suggestion["signal"] and row["contact"] == suggestion["approach"]
-    assert row["proof"] == suggestion["proof"] and row["status"] == "Watching"
-    assert scout["report"]["output"]["companies"] == []  # nothing is left waiting
+def suggested(scout, part="companies"):
+    return scout["jobSearch" if part == "jobs" else "companySearch"]["output"][part]
 
 
-def test_a_company_you_turn_down_is_not_suggested_again(client, saved):
-    name = scan_once(client)["report"]["output"]["companies"][0]["company"]
-    scout = client.post("/api/scout", json={"kind": "decide", "name": name, "choice": "skip"}).json()["scout"]
-    assert scout["companies"] == [] and scout["rejected"] == [name]
-    assert name not in [c["company"] for c in scan_once(client)["report"]["output"]["companies"]]
+def test_jobs_and_companies_are_found_without_a_scan(client, saved):
+    assert [j["title"] for j in suggested(find(client, "jobs"), "jobs")]
+    scout = find(client, "companies")
+    assert suggested(scout) and scout["report"] is None and suggested(scout, "jobs")  # one search leaves the other alone
+    assert client.post("/api/scout", json={"kind": "find", "lang": "en", "part": "markets"}).status_code == 400
 
 
 def test_an_undecided_suggestion_comes_back_with_the_next_find(client, saved):
-    first = scan_once(client)["report"]["output"]["companies"][0]["company"]
-    found = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
-    names = [c["company"] for c in found["output"]["companies"]]
-    assert first in names and len(names) == 2 and names[0] != first  # the new one comes first
-    again = [c["company"] for c in scan_once(client)["report"]["output"]["companies"]]
-    assert set(names) <= set(again) and len(again) == len(set(again)) == 3  # a new scan keeps both, once each
+    for part, key in (("companies", "company"), ("jobs", "url")):
+        first = [c[key] for c in suggested(find(client, part), part)]
+        again = [c[key] for c in suggested(find(client, part), part)]
+        assert set(first) < set(again) and len(again) == len(set(again)) and again[0] not in first  # new ones first, each once
+
+
+def test_a_turned_down_company_is_not_suggested_again(client, saved):
+    name = suggested(find(client, "companies"))[0]["company"]
+    scout = client.post("/api/scout", json={"kind": "decide", "name": name, "choice": "skip"}).json()["scout"]
+    assert scout["companies"] == [] and scout["rejected"] == [name]
+    assert name not in [c["company"] for c in suggested(find(client, "companies"))]
+
+
+def test_a_kept_job_joins_the_list_and_a_turned_down_one_stays_away(client, saved, monkeypatch):
+    one, two = suggested(find(client, "jobs"), "jobs")[:2]
+    client.post("/api/scout", json={"kind": "decide", "list": "jobs", "url": one["url"], "choice": "watch"})
+    scout = client.post("/api/scout", json={"kind": "decide", "list": "jobs", "url": two["url"], "choice": "skip"}).json()["scout"]
+    assert [(j["title"], j["decision"], j["fit"]) for j in scout["wishlist"]] == [(one["title"], "Unsure", one["fit"])]
+    assert scout["wishlist"][0]["proof"] == one["proof"] and scout["rejectedJobs"] == [two["url"]]
+    assert {one["url"], two["url"]}.isdisjoint(j["url"] for j in suggested(scout, "jobs"))
+    monkeypatch.setattr(scout_mod, "_made_up_url", lambda: two["url"])
+    assert two["url"] not in [j["url"] for j in suggested(find(client, "jobs"), "jobs")]
+
+
+def test_openings_and_companies_from_an_older_scan_are_still_offered(client, saved):
+    find(client, "jobs")
+    old = find(client, "companies")
+    report = {**old["jobSearch"], "output": {**old["jobSearch"]["output"], "companies": old["companySearch"]["output"]["companies"]}}
+    db = json.loads(config.DB_FILE.read_text("utf8"))
+    db["scout"] = {"settings": None, "report": report, "history": [], "wishlist": [], "companies": [], "rejected": []}
+    config.DB_FILE.write_text(json.dumps(db), "utf8")
+    scout = client.get("/api/state").json()["scout"]
+    assert suggested(scout, "jobs") == report["output"]["jobs"] and suggested(scout) == report["output"]["companies"]
 
 
 def test_a_company_already_in_the_list_is_not_suggested(client, saved, monkeypatch):
     monkeypatch.setattr(sample_data, "made_up_company", lambda used, seed=None: "Acme Robotics")
     client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": "acme robotics"}})
-    assert scan_once(client)["report"]["output"]["companies"] == []
+    assert suggested(find(client, "companies")) == []
+
+
+def test_a_job_needs_a_title(client, saved):
+    assert client.post("/api/scout", json={"kind": "saveJob", "job": {"company": "Acme"}}).status_code == 400
+    jid = client.post("/api/scout", json={"kind": "saveJob", "job": {"title": "PM"}}).json()["scout"]["wishlist"][0]["id"]
+    rows = client.patch("/api/scout", json={"list": "jobs", "id": jid, "title": "  ", "fit": "close"}).json()["scout"]["wishlist"]
+    assert rows[0]["title"] == "PM" and rows[0]["fit"] == "close"
 
 
 def test_a_company_needs_a_name(client, saved):
@@ -571,17 +594,16 @@ def test_a_company_needs_a_name(client, saved):
 
 
 def test_made_up_results_do_not_call_themselves_samples(client, saved):
-    scan = scan_once(client)
-    client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "jobs"})
-    report = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
-    cid = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": report["output"]["companies"][0]["company"]}}).json()["scout"]["companies"][0]["id"]
+    brief = client.post("/api/scout", json={"kind": "run", "lang": "en"}).json()["scout"]["report"]["output"]
+    jobs, companies = suggested(find(client, "jobs"), "jobs"), suggested(find(client, "companies"))
+    cid = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": companies[0]["company"]}}).json()["scout"]["companies"][0]["id"]
     client.post("/api/scout", json={"kind": "checkCompany", "lang": "en", "id": cid})
     row = client.post("/api/scout", json={"kind": "people", "lang": "en", "id": cid}).json()["scout"]["companies"][0]
-    shown = [scan["report"]["output"], report["output"], row["openings"], row["openingsNote"], row["people"]["output"]]
+    shown = [brief, jobs, companies, row["openings"], row["openingsNote"], row["people"]["output"]]
     # The example.com paths and the "sample" link status are internal values, never shown as written.
     text = json.dumps(shown).replace("sample-", "").replace('"link": "sample"', "")
     assert "sample" not in text.lower()
-    assert not any(c["company"].rstrip().endswith(")") for c in report["output"]["companies"])  # no "(2)" on a name
+    assert not any(c["company"].rstrip().endswith(")") for c in companies)  # no "(2)" on a name
 
 
 def test_nothing_made_up_calls_itself_a_sample():
@@ -592,9 +614,39 @@ def test_nothing_made_up_calls_itself_a_sample():
 
 
 def test_each_made_up_company_has_its_own_name(client, saved):
-    scan_once(client)
-    for _ in range(5):
-        report = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
-    names = [c["company"] for c in report["output"]["companies"]]
+    for _ in range(6):
+        names = [c["company"] for c in suggested(find(client, "companies"))]
     assert len(names) == len(set(names)) == 6
     assert not any(ch.isdigit() or ch == "(" for name in names for ch in name)
+
+
+def test_saving_scan_settings_does_not_scan(client, saved):
+    settings = {"regions": ["UK"], "languages": ["English"], "industries": ["Smart home", "AI"], "visaSupport": True, "relocation": False, "notes": ""}
+    scout = client.post("/api/scout", json={"kind": "saveSettings", "settings": settings}).json()["scout"]
+    assert scout["settings"] == settings and scout["report"] is None
+
+
+def test_the_report_keeps_the_settings_it_was_made_with(client, saved):
+    before = client.post("/api/scout", json={"kind": "run", "lang": "en"}).json()["scout"]["report"]["settings"]
+    assert before["industries"] == ["IoT"] and before["visaSupport"] and before["relocation"]  # industries start from the profile
+    scout = client.post("/api/scout", json={"kind": "saveSettings", "settings": {**before, "industries": ["AI"]}}).json()["scout"]
+    assert scout["settings"]["industries"] == ["AI"] and scout["report"]["settings"] == before
+
+
+def test_industries_and_nice_to_haves_reach_the_search(client):
+    block = context_blocks.scout_settings_block({"regions": ["UK"], "languages": ["English"], "industries": ["AI"], "visaSupport": True, "relocation": True, "notes": ""}, "")
+    assert "Industries to search: AI" in block and "Nice to have: visa sponsorship; relocation support" in block
+    assert "Nice to have" not in context_blocks.scout_settings_block({"regions": [], "languages": [], "notes": ""}, "")  # older settings
+
+
+def test_old_job_and_company_statuses_are_read_as_the_new_ones(client, saved):
+    job = client.post("/api/scout", json={"kind": "saveJob", "job": {"title": "PM"}}).json()["scout"]["wishlist"][0]
+    company = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": "Acme"}}).json()["scout"]["companies"][0]
+    assert job["decision"] == "Unsure" and company["status"] == "Not started"
+    db = json.loads(config.DB_FILE.read_text("utf8"))
+    db["scout"]["wishlist"] = [{**job, "id": str(i), "decision": d} for i, d in enumerate(("Deciding", "Will apply", "Applied", "Pass"))]
+    db["scout"]["companies"] = [{**company, "id": str(i), "status": s} for i, s in enumerate(("Watching", "Reached out", "In conversation", "Paused"))]
+    config.DB_FILE.write_text(json.dumps(db), "utf8")
+    scout = client.get("/api/state").json()["scout"]
+    assert [j["decision"] for j in scout["wishlist"]] == ["Unsure", "Want to apply", "Applied", "Pass"]
+    assert [c["status"] for c in scout["companies"]] == ["Not started", "Contacted", "Contacted", "Not started"]

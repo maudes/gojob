@@ -545,18 +545,38 @@ def _strings(v: Any, limit: int) -> list[str]:
 
 
 def unwanted_companies(scout: dict) -> list[str]:
+    """Companies a search must not suggest: already followed, or turned down."""
     return [*(c["company"] for c in scout["companies"] if c["company"].strip()), *scout["rejected"]]
 
 
-def undecided_companies(scout: dict) -> list[dict]:
-    """Suggestions not yet kept or turned down. They stay until the candidate chooses."""
-    gone = {n.strip().lower() for n in unwanted_companies(scout)}
-    found = ((scout["report"] or {}).get("output") or {}).get("companies") or []
-    return [c for c in found if c["company"].strip().lower() not in gone]
+def unwanted_jobs(scout: dict) -> list[str]:
+    """Job links a search must not suggest: already in the list, or turned down."""
+    return [*(j["url"] for j in scout["wishlist"] if j["url"]), *scout["rejectedJobs"]]
+
+
+def undecided(scout: dict, part: str) -> list[dict]:
+    """Suggestions from earlier searches that still wait for a decision."""
+    found = ((scout["jobSearch" if part == "jobs" else "companySearch"] or {}).get("output") or {}).get(part) or []
+    key = "url" if part == "jobs" else "company"
+    gone = {v.strip().lower() for v in (unwanted_jobs(scout) if part == "jobs" else unwanted_companies(scout))}
+    return [c for c in found if c[key].strip().lower() not in gone]
+
+
+def new_job(given: dict) -> dict:
+    job = {"id": new_id(), "company": "", "title": "", "location": "", "url": "", "tier": "", "visa": "", "posted": "", "fit": "", "decision": "Unsure", "notes": "", "savedAt": now_iso()}
+    for f in JOB_FIELDS:
+        job[f] = _s(given.get(f))
+    return job
+
+
+def add_job(scout: dict, job: dict) -> None:
+    """The same link is not listed twice."""
+    if not job["url"] or not any(j["url"] == job["url"] for j in scout["wishlist"]):
+        scout["wishlist"].insert(0, job)
 
 
 def new_company(given: dict) -> dict:
-    row = {"id": new_id(), "company": "", "careersUrl": "", "why": "", "roleType": "", "contact": "", "status": "Watching", "notes": "", "addedAt": now_iso(), "lastChecked": None, "openings": [], "openingsNote": ""}
+    row = {"id": new_id(), "company": "", "careersUrl": "", "why": "", "roleType": "", "contact": "", "status": "Not started", "notes": "", "addedAt": now_iso(), "lastChecked": None, "openings": [], "openingsNote": ""}
     for f in COMPANY_FIELDS:
         row[f] = _s(given.get(f))
     return row
@@ -566,6 +586,19 @@ def add_company(scout: dict, row: dict) -> None:
     name = row["company"].strip().lower()
     if not name or not any(c["company"].strip().lower() == name for c in scout["companies"]):
         scout["companies"].insert(0, row)
+
+
+def scan_settings(given: dict, profile: dict) -> dict:
+    """The search criteria from the form. Anything left empty falls back to the profile."""
+    base = scout_mod.default_settings(profile)
+    return {
+        "regions": _strings(given.get("regions"), 8) or base["regions"],
+        "languages": _strings(given.get("languages"), 4) or base["languages"],
+        "industries": _strings(given.get("industries"), 6) or base["industries"],
+        "visaSupport": given.get("visaSupport", base["visaSupport"]),
+        "relocation": given.get("relocation", base["relocation"]),
+        "notes": _s(given.get("notes"), 500),
+    }
 
 
 JOB_FIELDS = ("company", "title", "location", "url", "tier", "visa", "posted", "fit", "notes")
@@ -580,52 +613,58 @@ def scout(req: R.ScoutBody) -> dict:
     profile = db["profile"]
     kind = body.get("kind")
 
-    if kind == "run":
-        # Eval rule 1: the scan runs on the saved profile, nothing else.
+    if kind in ("run", "find"):
+        # Eval rule 1: every search runs on the saved profile, nothing else.
         need_profile(profile)
-        base = scout_mod.default_settings(profile)
-        given = body.get("settings") or {}
-        regions, languages = _strings(given.get("regions"), 8), _strings(given.get("languages"), 4)
-        settings = {"regions": regions or base["regions"], "languages": languages or base["languages"], "notes": _s(given.get("notes"), 500)}
-        report_before = db["scout"]["report"]
-        runs = (report_before or {}).get("runs", 0) + 1 if same_day((report_before or {}).get("at"), now_iso()) else 1
-        report = scout_mod.run_scout(profile, settings, db["scout"]["history"], lang, runs, unwanted_companies(db["scout"]), undecided_companies(db["scout"]))
-
-        def save_run(d: dict) -> dict:
-            d["scout"]["settings"] = settings
-            d["scout"]["report"] = report
-            if not report["demo"]:
-                entry = {"at": report["at"], "headline": report["output"]["headline"], "regions": [{"region": r["region"], "heat": r["heat"]} for r in report["output"]["regions"]]}
-                d["scout"]["history"] = [entry, *[h for h in d["scout"]["history"] if not same_day(h["at"], report["at"])]][:30]
-            return d["scout"]
-
-        return {"scout": update_db(save_run)}
-
-    if kind == "refresh":
-        need_profile(profile)
-        report_now = db["scout"]["report"]
-        if not report_now:
-            raise fail("Run a scan first.")
-        part = body.get("part")
-        if part not in ("jobs", "companies"):
+        part = "brief" if kind == "run" else body.get("part")
+        if part not in ("brief", "jobs", "companies"):
             raise fail("Unknown request.")
-        refreshed = scout_mod.refresh_part(profile, db["scout"]["settings"] or scout_mod.default_settings(profile), report_now, part, lang, unwanted_companies(db["scout"]), undecided_companies(db["scout"]))
+        slot = {"brief": "report", "jobs": "jobSearch", "companies": "companySearch"}[part]
+        # Only the brief takes criteria from the form; the other searches use the saved ones.
+        settings = scan_settings((body.get("settings") if kind == "run" else db["scout"]["settings"]) or {}, profile)
+        before = db["scout"][slot] or {}
+        at = now_iso()
+        result = scout_mod.search(
+            profile, settings, part, lang,
+            before.get("runs", 0) + 1 if same_day(before.get("at"), at) else 1,
+            history=db["scout"]["history"] if part == "brief" else [],
+            direction=((db["scout"]["report"] or {}).get("output") or {}).get("direction") or [],
+            unwanted={"brief": [], "jobs": unwanted_jobs(db["scout"]), "companies": unwanted_companies(db["scout"])}[part],
+            undecided=[] if part == "brief" else undecided(db["scout"], part),
+        )
+        result["settings"] = settings  # so the page can tell when the criteria have changed since
 
-        def save_refresh(d: dict) -> dict:
-            d["scout"]["report"] = refreshed
+        def save_search(d: dict) -> dict:
+            d["scout"][slot] = result
+            if part == "brief":
+                d["scout"]["settings"] = settings
+                if not result["demo"]:
+                    entry = {"at": result["at"], "headline": result["output"]["headline"], "regions": [{"region": r["region"], "heat": r["heat"]} for r in result["output"]["regions"]]}
+                    d["scout"]["history"] = [entry, *[h for h in d["scout"]["history"] if not same_day(h["at"], result["at"])]][:30]
             return d["scout"]
 
-        return {"scout": update_db(save_refresh)}
+        return {"scout": update_db(save_search)}
+
+    if kind == "saveSettings":
+        need_profile(profile)
+        settings = scan_settings(body.get("settings") or {}, profile)
+
+        def save_settings(d: dict) -> dict:
+            report_now = d["scout"]["report"]
+            if report_now and "settings" not in report_now:
+                report_now["settings"] = d["scout"]["settings"] or scout_mod.default_settings(profile)
+            d["scout"]["settings"] = settings
+            return d["scout"]
+
+        return {"scout": update_db(save_settings)}
 
     if kind == "saveJob":
-        given = body.get("job") or {}
-        job = {"id": new_id(), "company": "", "title": "", "location": "", "url": "", "tier": "", "visa": "", "posted": "", "fit": "", "decision": "Deciding", "notes": "", "savedAt": now_iso(), "lastChecked": None, "open": None}
-        for f in JOB_FIELDS:
-            job[f] = _s(given.get(f))
+        job = new_job(body.get("job") or {})
+        if not job["title"]:
+            raise fail("Give the job a title first.")
 
         def save_job(d: dict) -> dict:
-            if not job["url"] or not any(j["url"] == job["url"] for j in d["scout"]["wishlist"]):
-                d["scout"]["wishlist"].insert(0, job)
+            add_job(d["scout"], job)
             return d["scout"]
 
         return {"scout": update_db(save_job)}
@@ -642,45 +681,36 @@ def scout(req: R.ScoutBody) -> dict:
         return {"scout": update_db(save_company)}
 
     if kind == "decide":
-        # What to do with a suggested company: keep it, or turn it down for good.
+        # What to do with a suggestion: keep it, or turn it down for good.
         choice = body.get("choice")
-        name = (body.get("name") or "").strip().lower()
-        if choice not in ("watch", "skip") or not name:
+        part = body.get("list") or "companies"
+        key, slot = ("url", "jobSearch") if part == "jobs" else ("company", "companySearch")
+        wanted = (body.get("url" if part == "jobs" else "name") or "").strip().lower()
+        if choice not in ("watch", "skip") or not wanted:
             raise fail("Unknown request.")
 
         def decide(d: dict) -> dict:
-            report_now = d["scout"]["report"]
-            if not report_now:
+            found = d["scout"][slot]
+            if not found:
                 return d["scout"]
-            suggested = report_now["output"]["companies"]
-            picked = [c for c in suggested if c["company"].strip().lower() == name]
+            suggested = found["output"][part]
+            picked = [c for c in suggested if c[key].strip().lower() == wanted]
             if choice == "watch" and picked:
                 c = picked[0]
-                row = new_company({**c, "careersUrl": c["url"], "contact": c["approach"]})
-                row.update({"signal": c["signal"], "signalUrl": c["signalUrl"], "label": c["label"]})
-                if c["proof"]["quote"] not in [f["quote"] for f in report_now["quoteCheck"]["failed"]]:
+                if part == "jobs":
+                    row = new_job({**c, "visa": c["visaNote"]})
+                else:
+                    row = new_company({**c, "careersUrl": c["url"], "contact": c["approach"]})
+                    row.update({"signal": c["signal"], "signalUrl": c["signalUrl"], "label": c["label"]})
+                if c["proof"]["quote"] not in [f["quote"] for f in found["quoteCheck"]["failed"]]:
                     row["proof"] = c["proof"]
-                add_company(d["scout"], row)
+                (add_job if part == "jobs" else add_company)(d["scout"], row)
             if choice == "skip" and picked:
-                d["scout"]["rejected"].append(picked[0]["company"])
-            report_now["output"]["companies"] = [c for c in suggested if c not in picked]
+                d["scout"]["rejectedJobs" if part == "jobs" else "rejected"].append(picked[0][key])
+            found["output"][part] = [c for c in suggested if c not in picked]
             return d["scout"]
 
         return {"scout": update_db(decide)}
-
-    if kind == "checkJob":
-        job = next((j for j in db["scout"]["wishlist"] if j["id"] == body.get("id")), None)
-        if not job:
-            raise fail("That job is no longer in the wish list.", 404)
-        page = read_job_page(job["url"]) if job["url"] else None
-
-        def mark(d: dict) -> dict:
-            row = next((j for j in d["scout"]["wishlist"] if j["id"] == body.get("id")), None)
-            if row:
-                row.update({"lastChecked": now_iso(), "open": "open" if page else "unconfirmed"})
-            return d["scout"]
-
-        return {"scout": update_db(mark)}
 
     if kind == "editMessage":
         def edit_company(d: dict) -> dict:
@@ -730,7 +760,8 @@ def scout_edit(req: R.ScoutEditBody) -> dict:
             row = next((j for j in d["scout"]["wishlist"] if j["id"] == body.get("id")), None)
             if row:
                 for f in JOB_FIELDS:
-                    if isinstance(body.get(f), str):
+                    # A job never loses its title.
+                    if isinstance(body.get(f), str) and (f != "title" or body[f].strip()):
                         row[f] = _s(body[f])
                 if body.get("decision") in WISH_DECISIONS:
                     row["decision"] = body["decision"]
@@ -914,7 +945,7 @@ def _usage() -> dict:
             "feedback": len(db["feedback"]),
             "wishlist": len(db["scout"]["wishlist"]),
             "companies": len(db["scout"]["companies"]),
-            "scans": len(db["scout"]["history"]) + (1 if db["scout"]["report"] else 0),
+            "scans": len(db["scout"]["history"]) + sum(1 for k in ("report", "jobSearch", "companySearch") if db["scout"][k]),
         },
     }
 
@@ -945,7 +976,7 @@ def data_clear(what: str | None = None) -> dict:
         elif what == "companies":
             db["scout"]["companies"] = []
         elif what == "scans":
-            db["scout"] = {**db["scout"], "report": None, "history": list(EMPTY_SCOUT["history"])}
+            db["scout"] = {**db["scout"], "report": None, "jobSearch": None, "companySearch": None, "history": list(EMPTY_SCOUT["history"])}
         return removed
 
     for rid in update_db(clear):

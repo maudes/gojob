@@ -423,9 +423,9 @@ export type CompanyOpenings = z.infer<typeof CompanyOpenings>;
 
 /** verified = the app opened the link itself and it read like an open job posting. */
 export type LinkStatus = "verified" | "unverified" | "sample";
-export type ScoutSettings = { regions: string[]; languages: string[]; notes: string };
+export type ScoutSettings = { regions: string[]; languages: string[]; industries: string[]; visaSupport: boolean; relocation: boolean; notes: string };
 
-export const WISH_DECISIONS = ["Deciding", "Will apply", "Applied", "Pass"] as const;
+export const WISH_DECISIONS = ["Unsure", "Want to apply", "Applied", "Pass"] as const; // "Applied" only comes from older data
 export type WishJob = {
   id: string;
   company: string;
@@ -439,11 +439,10 @@ export type WishJob = {
   decision: (typeof WISH_DECISIONS)[number];
   notes: string;
   savedAt: string;
-  lastChecked: string | null;
-  open: "open" | "unconfirmed" | null;
+  proof?: ScoutCompany["proof"]; // kept from the suggestion the job came from
 };
 
-export const COMPANY_STATUSES = ["Watching", "Reached out", "In conversation", "Paused"] as const;
+export const COMPANY_STATUSES = ["Not started", "Looking", "Contacted"] as const; // the search for a contact there
 export type WatchOpening = { title: string; location: string; url: string; fit: string; firstSeen: string; isNew: boolean; link: LinkStatus };
 export type WatchCompany = {
   id: string;
@@ -467,7 +466,7 @@ export type WatchCompany = {
   people?: Reviewed<Networking>;
 };
 
-export type ScoutRun = AuditResult & { output: ScoutReport; links: Record<string, LinkStatus>; dropped: number; at: string; runs: number; refreshes?: number };
+export type ScoutRun = AuditResult & { output: ScoutReport; links: Record<string, LinkStatus>; dropped: number; at: string; runs: number; refreshes?: number; settings?: ScoutSettings };
 export type ScoutData = {
   settings: ScoutSettings | null;
   report: ScoutRun | null;
@@ -475,5 +474,9 @@ export type ScoutData = {
   wishlist: WishJob[];
   companies: WatchCompany[];
   rejected: string[];
+  // The latest search for each list; `report` is the market brief.
+  jobSearch: ScoutRun | null;
+  companySearch: ScoutRun | null;
+  rejectedJobs: string[];
 };
-export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [], rejected: [] };
+export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [], rejected: [], jobSearch: null, companySearch: null, rejectedJobs: [] };
