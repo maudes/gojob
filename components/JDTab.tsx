@@ -212,7 +212,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
         <Reviewers panel={record.panel} />
         <div className="row sub">
           <b>{t("Profile fit")}</b>
-          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
+          {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : t("Needs confirmation")}</span>)}
         </div>
         <h3>{t("To fix")}</h3>
         <div className="tw">

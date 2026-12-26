@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { AnalysisRecord, Audit, AuditResult, CoachData, Evidence, Gate, HealthRecord, Label, PanelScore, Profile, QuoteCheck, ScoutData, Thresholds, TrackerRow } from "@/lib/schemas";
-import { fill } from "@/lib/text";
+import { splitLabel, fill } from "@/lib/text";
 import { ZH } from "./zh";
 
 /* ---------- App state shared by the three screens ---------- */
@@ -186,7 +186,13 @@ export function Quote({ e, failed, bare }: { e: Evidence; failed?: QuoteCheck["f
   );
 }
 
-/** Three score cards. One reviewer's proof opens below them at full width, so no card grows into a tall column. */
+/** A reviewer's sentence, with any internal label worded after it. "Confirmed" is the normal case and says nothing. */
+function Said({ sentence }: { sentence: string }) {
+  const { label, text } = splitLabel(sentence);
+  return <>{text}{label && label !== "confirmed" && <> <LabelBadge label={label} /></>}</>;
+}
+
+/** Three score cards. The whole card opens that reviewer's verdict and points below, at full width. */
 export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string })[] }) {
   const { t } = useApp();
   const [open, setOpen] = useState<string | null>(null);
@@ -194,29 +200,30 @@ export function Reviewers({ panel }: { panel: (PanelScore & { reviewer: string }
   const points = (title: string, list: PanelScore["strengths"]) => list.length > 0 && (
     <div className="points">
       <b>{t(title)}</b>
-      {list.map((x, i) => (
-        <details className="point" key={i}>
-          <summary title={x.point}>{x.point}</summary>
-          <Quote e={x.proof} />
-        </details>
-      ))}
+      <ul>
+        {list.map((x, i) => (
+          <li key={i}>
+            <Said sentence={x.point} />
+            <details><summary className="sub">{t("Source text")}</summary><Quote e={x.proof} /></details>
+          </li>
+        ))}
+      </ul>
     </div>
   );
   return (
     <div className="plain">
       <div className="revs">
         {panel.map((p) => (
-          <div className="rev" key={p.reviewer}>
-            <span>{p.reviewer}</span>
+          <button type="button" className="rev" key={p.reviewer} aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>
+            <span className="grow">{p.reviewer}</span>
             <b className="n">{p.score}</b>
-            <span className="sub clamp">{p.verdict}</span>
-            <button type="button" className="btn s" aria-expanded={open === p.reviewer} onClick={() => setOpen(open === p.reviewer ? null : p.reviewer)}>{t("Proof")}</button>
-          </div>
+            <span aria-hidden="true">{open === p.reviewer ? "▴" : "▾"}</span>
+          </button>
         ))}
       </div>
       {shown && (
         <div className="proofs">
-          <p><b>{shown.reviewer}</b>: {shown.verdict}</p>
+          <p><b>{shown.reviewer}</b>: <Said sentence={shown.verdict} /></p>
           <div className="g2">
             {points("Strengths", shown.strengths)}
             {points("Gaps", shown.gaps)}

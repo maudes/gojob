@@ -527,6 +527,7 @@ export const ZH: Record<string, string> = {
   "Edit details": "修改資料",
   "Saved on": "收藏於",
   "Added on": "加入於",
+  "Source text": "原文",
   "Recent news": "近期動態",
   "Not checked": "未查核",
   "No new companies found.": "沒有找到新公司。",

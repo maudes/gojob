@@ -92,3 +92,10 @@ export function today(): string {
   const p = (x: number) => String(x).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+/** Reviewers sometimes start a sentence with an internal label ("needs_confirmation: ..."). Splits it off so the screen can word it. */
+export function splitLabel(sentence: string): { label: "confirmed" | "inference" | "needs_confirmation" | null; text: string } {
+  const m = sentence.match(/^\s*(confirmed|inference|needs_confirmation)\s*[:：]\s*/i);
+  if (!m) return { label: null, text: sentence };
+  return { label: m[1].toLowerCase() as "confirmed" | "inference" | "needs_confirmation", text: sentence.slice(m[0].length) };
+}

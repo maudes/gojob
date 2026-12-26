@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- **Three scores.** Each card is a single button showing the name and score; the verdict appears once, strengths and gaps are shown in full with the source text folded, internal labels are no longer printed, and "?" in Profile fit now says "Needs confirmation".
 - **Entry details.** Fields you can fill show "—" when empty, "Edit details" is a link below them with the saved date, and "Track this company" is now "Add to companies", so it is not confused with the tracker.
 - **Clearer statuses.** A job is Unsure, Want to apply or Pass, and shows "In your tracker" once it is logged there. A company shows whether it has openings to check, and its dropdown says where the search for a contact stands. Older statuses are read as the new ones. "Check link" is gone: each job has "Open posting". Inference and confirmation labels are now quiet notes, not coloured pills.
 - **One job list.** "Openings" and "Wish list" are now one list. Find new openings and Find new companies are run from their own lists, without a scan first, and show what was found in a pop-up to keep or turn down; ones left undecided come back next time. Adding or changing a job is a form with Save, deleting asks first, and "Still open?" is now "Check link", which says only whether the link opens.
