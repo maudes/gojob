@@ -274,6 +274,7 @@ export const ZH: Record<string, string> = {
   "Interview round (optional)": "面試輪次（選填）",
   "Sample feedback is not saved to your history.": "範例回饋不會存進紀錄。",
   "Questions": "題目",
+  "Last feedback": "上次回饋",
   "Companies": "公司",
   "No API key, so these results are kept.": "沒有 API key，保留現有結果。",
   "Check each source: the auditors only check what is said about you.": "請自行查看來源：查核只涵蓋關於你的敘述。",

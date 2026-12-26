@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
-- **Interview coach.** Two views instead of three: the jobs and story bank sit above the question in Practice. Another attempt keeps your answer, feedback lists what is missing first, and sample feedback is no longer saved to the history. Without a key, a real weekly report is not replaced by a sample.
+- **Interview coach.** Two views instead of three: the jobs and story bank sit above the question in Practice. Another attempt keeps your answer and the last feedback, feedback lists what you did well first, then what is missing, and sample feedback is no longer saved to the history. Without a key, a real weekly report is not replaced by a sample.
 - **Find jobs.** Four views instead of seven: Job scan (with the market and search basis), Openings, Companies (tracked and suggested) and Wish list. Every job and company is one row with its actions in view, so the wide tables are gone, and openings have an Analyze button. Without a key, scans and refreshes no longer replace real results with a sample.
 - **Networking.** One row per person; open it for the messages, which can now be edited and saved (also on Find jobs). The word and question count shows only when a rule is broken. Choosing a contact also updates the tracker row for that job. Without a key, Retry and Rewrite no longer replace a real result with a sample.
 - **One-pager tab.** One row of controls above the report. Without a key, "Generate again" no longer replaces a real report with a sample. The report is shown from `/api/onepager`, cut off from the app, so scripts in it cannot read or change your data, and its table of contents works inside the page.

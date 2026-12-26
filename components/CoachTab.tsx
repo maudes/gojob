@@ -40,6 +40,8 @@ export function CoachTab() {
   const [prompt, setPrompt] = useState<CoachPrompt | null>(null);
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<CoachItem | null>(null);
+  // Feedback on the last attempt, kept at hand while the answer is rewritten.
+  const [previous, setPrevious] = useState<CoachItem | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [listening, setListening] = useState(false);
@@ -99,6 +101,7 @@ export function CoachTab() {
       setPrompt(r.prompt);
       setAnswer("");
       setResult(null);
+      setPrevious(null);
       setSeconds(0);
     });
 
@@ -112,6 +115,7 @@ export function CoachTab() {
 
   const again = (m: CoachMode) => {
     setMode(m);
+    setPrevious(result);
     setResult(null);
     setSeconds(0);
   };
@@ -243,6 +247,18 @@ export function CoachTab() {
                   <Btn small busyKey="coach-next" onClick={() => next()}>{t("Next question")}</Btn>
                 </div>
                 <Working busyKey="coach-feedback" />
+                {previous && (
+                  <details className="sub">
+                    <summary>
+                      {t("Last feedback")}: {previous.feedback.score}.{previous.feedback.content.filter((c) => !c.present).map((c) => ` ✕ ${t(ELEMENT[c.element])}.`)}
+                      {previous.feedback.weaknesses.filter((w) => w === "too_long" || w === "too_short").map((w) => ` ${t(WEAK[w])}.`)}
+                    </summary>
+                    <p><b>{previous.feedback.headline}</b></p>
+                    {[...previous.feedback.content].sort((a, b) => Number(b.present) - Number(a.present)).map((c) => (
+                      <p key={c.element}><span className={`badge ${c.present ? "good" : "bad"}`}>{c.present ? "✓" : "✕"}</span> <b>{t(ELEMENT[c.element])}</b> {c.note}</p>
+                    ))}
+                  </details>
+                )}
               </>
             )}
 
@@ -257,19 +273,13 @@ export function CoachTab() {
                   </div>
                 </div>
                 <div className="revs">
-                  {fb.content.filter((c) => !c.present).map((c) => (
+                  {[...fb.content].sort((a, b) => Number(b.present) - Number(a.present)).map((c) => (
                     <div className="rev" key={c.element}>
-                      <span><span className="badge bad">✕</span> <b>{t(ELEMENT[c.element])}</b></span>
+                      <span><span className={`badge ${c.present ? "good" : "bad"}`}>{c.present ? "✓" : "✕"}</span> <b>{t(ELEMENT[c.element])}</b></span>
                       <span className="sub">{c.note}</span>
                     </div>
                   ))}
                 </div>
-                {fb.content.some((c) => c.present) && (
-                  <details className="sub">
-                    <summary>✓ {fb.content.filter((c) => c.present).map((c) => t(ELEMENT[c.element])).join(", ")}</summary>
-                    {fb.content.filter((c) => c.present).map((c) => <p key={c.element}><b>{t(ELEMENT[c.element])}</b>: {c.note}</p>)}
-                  </details>
-                )}
                 {fb.english.length > 0 && (
                   <div className="it">
                     <h3>{t("English")}</h3>
