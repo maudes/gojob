@@ -448,3 +448,18 @@ def test_fine_tune_is_refused_once_tuning_has_hit_its_ceiling(client, saved):
     assert state["analyses"][0]["ceiling"] == {"reason": "no_evidence_left"}
     blocked = client.post("/api/run", json={"kind": "action", "lang": "en", "id": rec["id"], "action": "fineTune"})
     assert blocked.status_code == 409 and "ceiling" in blocked.json()["error"]
+
+
+def test_one_pager_is_served_cut_off_from_the_app(client, saved):
+    record = analyze(client)
+    assert client.get(f"/api/onepager?id={record['id']}").status_code == 404
+    res = client.post("/api/run", json={"kind": "action", "lang": "en", "id": record["id"], "action": "onePager"})
+    assert res.status_code == 200, res.text
+    page = client.get(f"/api/onepager?id={record['id']}")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert page.text == res.json()["record"]["actions"]["onePager"]["html"]
+    # The report is written from web pages, so it gets no origin and cannot call this server.
+    policy = page.headers["content-security-policy"]
+    assert "sandbox allow-scripts" in policy and "allow-same-origin" not in policy
+    assert "connect-src https:" in policy and "form-action 'none'" in policy

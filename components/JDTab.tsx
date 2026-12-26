@@ -540,31 +540,28 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   if (kind === "onePager") {
     const r = record.actions.onePager;
     const company = record.analysis.output.meta.company || "company";
+    // The report is shown from its own address, where the server cuts it off from the app.
+    const page = r ? `/api/onepager?id=${record.id}&v=${encodeURIComponent(r.generatedAt)}` : "";
+    // Without a key a new run only makes sample text, which must not replace a real report.
+    const wouldLoseReal = !state.config.live && !!r && !r.demo;
     return (
       <div className="plain">
         <div className="row">
-          <Btn primary={!r} busyKey={busyKey} onClick={generate}>{t(r ? "Generate again" : "Generate one-pager")}</Btn>
-          <span className="sub">{t("No input needed. Company, role and your background come from the JD and your saved profile.")}</span>
+          <input type="text" className="round" aria-label={t("Interview round (optional)")} placeholder={t("Interview round (optional)")} value={input} onChange={(e) => setInput(e.target.value)} />
+          <Btn primary={!r} busyKey={busyKey} disabled={wouldLoseReal} onClick={generate}>{t(r ? "Generate again" : "Generate one-pager")}</Btn>
+          <span className="sub grow wait">{t(wouldLoseReal ? "No API key, so this report is kept as it is." : "Takes several minutes.")}</span>
+          {r && (
+            <span className="row">
+              <button type="button" className="btn s" onClick={() => window.open(page, "_blank", "noopener")}>{t("Open full page")}</button>
+              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
+            </span>
+          )}
         </div>
-        <details className="sub">
-          <summary>{t("Optional: tailor to an interview round")}</summary>
-          <div className="f" style={{ marginTop: 8 }}>
-            <label htmlFor="one-round">{t("Interview round / interviewer level")}</label>
-            <input type="text" id="one-round" placeholder={t("e.g. Round 2, Head of Product")} value={input} onChange={(e) => setInput(e.target.value)} />
-            <small>{t("Only changes the question sections (likely questions, rebuttals, questions to ask). Leave empty before you have an interview.")}</small>
-          </div>
-        </details>
-        <p className="sub">{t("The one-pager researches the company on the web, so it can take several minutes.")}</p>
         <Working busyKey={busyKey} />
         {r && (
           <>
-            <div className="row">
-              {r.demo && <span className="badge warn">{t("Sample output")}</span>}
-              <span className="grow" />
-              <button type="button" className="btn s" onClick={() => window.open(URL.createObjectURL(new Blob([r.html], { type: "text/html" })), "_blank")}>{t("Open full page")}</button>
-              <button type="button" className="btn s" onClick={() => saveBlob(new Blob([r.html], { type: "text/html" }), `One-pager - ${company}.html`)}>{t("Download .html")}</button>
-            </div>
-            <iframe className="onepager" title={t("One-pager")} sandbox="allow-scripts allow-popups" srcDoc={r.html} />
+            {r.demo && <div><span className="badge warn">{t("Sample output")}</span></div>}
+            <iframe className="onepager" title={t("One-pager")} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src={page} />
             {r.audit && <AuditBox r={r.audit} title="Review of what the report says about you" />}
             <p className="sub">{t("Company facts come from web sources and are outside what the auditors can verify. Check the numbered sources before quoting a figure.")}</p>
           </>

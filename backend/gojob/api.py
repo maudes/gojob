@@ -422,6 +422,20 @@ def export(id: str | None = None, kind: str | None = None, format: str | None = 
     return Response(docx, media_type=DOCX_MIME, headers={"content-disposition": f'attachment; filename="{name}.docx"'})
 
 
+# The report is written by a model from web pages. Served this way it has no origin of its own, so its
+# scripts cannot read or change anything here, while links and the table of contents still work.
+ONE_PAGER_POLICY = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; connect-src https:; form-action 'none'"
+
+
+@app.get("/api/onepager")
+def one_pager(id: str | None = None) -> Response:
+    record = next((a for a in read_db()["analyses"] if a["id"] == id), None)
+    html = ((record or {}).get("actions", {}).get("onePager") or {}).get("html")
+    if not html:
+        raise fail("No one-pager yet.", 404)
+    return Response(html, media_type="text/html; charset=utf-8", headers={"content-security-policy": ONE_PAGER_POLICY, "cache-control": "no-store"})
+
+
 # ---------- Tracker ----------
 
 TRACKER_FIELDS = ("company", "position", "location", "jobLink", "oneLine", "matchingScore", "applyDate", "networkTarget", "notes")
