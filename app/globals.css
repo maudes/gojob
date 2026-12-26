@@ -106,7 +106,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .proofs .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .points { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .points ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
-.pick { display: none; }
+/* The job picker on narrow screens: our own arrow with room around it, and a long title ends in "…". */
+select.pick { display: none; appearance: none; height: 44px; padding: 9px 38px 9px 14px; font-weight: 600; text-overflow: ellipsis; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808797' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 15px center; }
 
 .tw { overflow-x: auto; scrollbar-width: thin; }
 .skel { background: var(--sunken); border-radius: var(--r); }
@@ -184,12 +185,6 @@ select.compact { width: auto; height: auto; padding: 6px 28px 6px 12px; font-siz
 input.round { width: 180px; }
 .wait { min-width: 12em; }
 iframe.onepager { width: 100%; height: 720px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
-.tracker input, .tracker select { min-width: 110px; padding: 6px 8px; font-size: 13px; border-radius: 8px; height: auto; border-color: transparent; background: transparent; }
-.tracker input:hover, .tracker select:hover { background: var(--sunken); border-color: transparent; }
-.tracker table { min-width: 1280px; } .tracker td { padding: 4px 4px 4px 0; vertical-align: middle; white-space: nowrap; }
-.tracker td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.tracker td.sub { font-size: 13px; }
-.tracker th:first-child, .tracker td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: -2px 0 0 var(--surface); }
 
 /* Same 13px as the rest of the app's content; names are bold and values regular, so they read apart. */
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 20px; margin: 0; font-size: 13px; line-height: 1.55; }
@@ -215,7 +210,7 @@ details > summary { cursor: pointer; }
   .layout:not(.jobs) { grid-template-columns: minmax(0, 1fr); }
   .layout:not(.jobs) > .side { position: static; display: flex; overflow-x: auto; }
   .layout:not(.jobs) > .side .entry { flex: none; }
-  .pick { display: block; }
+  select.pick { display: block; }
   .subtabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0; }
   .subtabs button { flex: none; }
   .top .pills button { padding: 6px 10px; }
@@ -223,3 +218,8 @@ details > summary { cursor: pointer; }
   .gate { flex-direction: column; align-items: flex-start; }
   .row.head > .grow { flex-basis: 100%; }
 }
+.nowrap { white-space: nowrap; }
+/* Separate boxes on one page, the same distance apart as the page's other blocks. */
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+/* Keeps the line breaks the user typed. */
+.lines { white-space: pre-wrap; }
