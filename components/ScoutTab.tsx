@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { COMPANY_STATUSES, WISH_DECISIONS, type LinkStatus, type ScoutData, type ScoutJob, type ScoutSettings, type WatchCompany, type WishJob } from "@/lib/schemas";
 import { PeopleList } from "./People";
-import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, send, SideTabs, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
 type View = "scan" | "direction" | "market" | "jobs" | "recommended" | "wish" | "companies";
 type Res = { scout: ScoutData };
@@ -28,11 +28,13 @@ function useScout() {
 
 export function ScoutTab() {
   const { state, scout, t, toast, post } = useScout();
-  const [view, setView] = useState<View>("scan");
+  const [view, setView] = useUrlState<View>("find", "scan", ["scan", "direction", "market", "jobs", "recommended", "wish", "companies"]);
   const p = state.profile;
   const [settings, setSettings] = useState<ScoutSettings>(scout.settings ?? { regions: p.regions.length ? p.regions : ["Global remote"], languages: ["English"], notes: "" });
   const report = scout.report;
   const o = report?.output;
+  const [jobs, moreJobs] = useCapped(o?.jobs ?? [], 5);
+  const [companies, moreCompanies] = useCapped(o?.companies ?? [], 5);
   const saved = new Set(scout.wishlist.map((j) => j.url));
   const watched = new Set(scout.companies.map((c) => c.company.trim().toLowerCase()));
 
@@ -56,7 +58,7 @@ export function ScoutTab() {
     <>
       {!state.profile.savedAt && <p className="note">{t("Save your profile first. The search is based on it.")}</p>}
       <div className="card">
-        <h2>{t("Your headhunter")}</h2>
+        <h2>{t("Job scan")}</h2>
         <p className="sub">
           {t("Searches the web for openings and companies that fit your saved profile, and reads the market in each region. Roles, domains, work type and sponsorship come from step 1.")}
         </p>
@@ -69,7 +71,7 @@ export function ScoutTab() {
           <Chips id="scout-langs" items={settings.languages} max={4} onChange={(languages) => setSettings({ ...settings, languages })} />
         </div>
         <div className="f">
-          <label htmlFor="scout-notes">{t("Notes for the headhunter")} <small>{t("optional")}</small></label>
+          <label htmlFor="scout-notes">{t("Notes for the scan")} <small>{t("optional")}</small></label>
           <textarea id="scout-notes" style={{ minHeight: 64 }} maxLength={500} placeholder={t("For example: compare Europe with other regions; include adjacent industries.")} value={settings.notes} onChange={(e) => setSettings({ ...settings, notes: e.target.value })} />
         </div>
         <div className="row">
@@ -82,11 +84,11 @@ export function ScoutTab() {
     </>
   );
 
-  const directionPane = !(report && o) || !(o.direction?.length > 0) ? none("What this search is based on") : (
+  const directionPane = !(report && o) || !(o.direction?.length > 0) ? none("Search basis") : (
             <div className="card">
-              <h2>{t("What this search is based on")}</h2>
+              <h2>{t("Search basis")}</h2>
               <p className="sub">{t("Read from your saved profile and resume (step 1). Every opening and company below traces back to one of these. Change your profile and scan again to change the direction.")}</p>
-              <p className="sub"><b>{t("Roles")}</b>: {p.roles.join(", ") || "—"} · <b>{t("Domains")}</b>: {p.domains.join(", ") || "—"} · <b>{t("Sponsorship required?")}</b> {t(p.sponsorship ? "Yes" : "No")}</p>
+              <p className="sub"><b>{t("Roles")}</b>: {p.roles.join(", ") || t("None")}<br /><b>{t("Domains")}</b>: {p.domains.join(", ") || t("None")}<br /><b>{t("Sponsorship required?")}</b> {t(p.sponsorship ? "Yes" : "No")}</p>
               {o.direction.map((d, i) => (
                 <div className="it" key={i}>
                   <h3>{d.theme}</h3>
@@ -118,20 +120,20 @@ export function ScoutTab() {
           </div>
   );
 
-  const jobsPane = !(report && o) ? none("Openings worth a look") : (
+  const jobsPane = !(report && o) ? none("Openings") : (
           <div className="card">
-            <div className="row"><h2 className="grow">{t("Openings worth a look")} ({o.jobs.length})</h2><Btn small busyKey="refresh-jobs" onClick={() => refresh("jobs")}>↻ {t("Refresh openings")}</Btn></div>
+            <div className="row"><h2 className="grow">{t("Openings")} ({o.jobs.length})</h2><Btn small busyKey="refresh-jobs" onClick={() => refresh("jobs")}>{t("Refresh openings")}</Btn></div>
             <Working busyKey="refresh-jobs" />
             <p className="sub">{t("The app opened every link itself. Nothing here is applied to automatically: save what interests you and decide later.")}{report.dropped > 0 && <> {report.dropped} {t("items were removed because they had no real link.")}</>}</p>
             {o.jobs.length === 0 && <p className="sub">{t("Nothing passed the filters today. That is a valid result; the filters were not relaxed.")}</p>}
             {(report.refreshes ?? 0) > 0 && <p className="sub">{t("Refresh looks for items not shown before in this scan. Anything you saved stays in your wish list and target companies.")}</p>}
-            {o.jobs.map((j) => {
+            {jobs.map((j) => {
               const link = LINK[report.links[j.url] ?? "unverified"];
               return (
                 <div className="it" key={j.url}>
                   <div className="row">
                     <span className="badge">{t("Tier")} {j.tier}</span>
-                    <div className="grow"><h3>{j.title}</h3><p className="sub">{j.company} · {j.location}</p></div>
+                    <div className="grow"><h3>{j.title}</h3><p className="sub">{j.company}, {j.location}</p></div>
                     <a href={j.url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a>
                   </div>
                   <div className="row sub">
@@ -150,15 +152,16 @@ export function ScoutTab() {
                 </div>
               );
             })}
+            {moreJobs}
           </div>
   );
 
-  const companiesPane = !(report && o) ? none("Companies worth approaching") : (
+  const companiesPane = !(report && o) ? none("Suggested companies") : (
           <div className="card">
-            <div className="row"><h2 className="grow">{t("Companies worth approaching")} ({o.companies.length})</h2><Btn small busyKey="refresh-companies" onClick={() => refresh("companies")}>↻ {t("Refresh companies")}</Btn></div>
+            <div className="row"><h2 className="grow">{t("Suggested companies")} ({o.companies.length})</h2><Btn small busyKey="refresh-companies" onClick={() => refresh("companies")}>{t("Refresh companies")}</Btn></div>
             <Working busyKey="refresh-companies" />
             <p className="sub">{t("No exactly matching opening right now, but a close fit with a recent signal.")}</p>
-            {o.companies.map((c) => {
+            {companies.map((c) => {
               const tracked = watched.has(c.company.trim().toLowerCase());
               return (
                 <div className="it" key={c.company}>
@@ -169,7 +172,7 @@ export function ScoutTab() {
                   </div>
                   <p className="sub"><b>{t("Signal")}</b>: {c.signal} {isLink(c.signalUrl) && <a href={c.signalUrl} target="_blank" rel="noopener noreferrer">{t("Source")}</a>}</p>
                   <p>{c.why}</p>
-                  <p className="sub"><b>{t("Role to pitch")}</b>: {c.roleType} · <b>{t("How to approach")}</b>: {c.approach}</p>
+                  <p className="sub"><b>{t("Role to pitch")}</b>: {c.roleType}<br /><b>{t("How to approach")}</b>: {c.approach}</p>
                   <p><Quote e={c.proof} failed={report.quoteCheck.failed} /></p>
                   <div className="row">
                     <Btn small busyKey="save" disabled={tracked} onClick={() => watch(c.company, { careersUrl: c.url, why: c.why, roleType: c.roleType, contact: c.approach })}>{t(tracked ? "Company is tracked" : "Add to target companies")}</Btn>
@@ -177,6 +180,7 @@ export function ScoutTab() {
                 </div>
               );
             })}
+            {moreCompanies}
             <p className="sub">{t("Jobs, companies and market signals come from web search and are outside what the auditors can verify. The auditors check what is said about you.")}</p>
             <AuditBox r={report} />
           </div>
@@ -187,11 +191,11 @@ export function ScoutTab() {
       value={view}
       onChange={setView}
       items={[
-        { id: "scan", label: t("Headhunter scan") },
-        { id: "direction", label: t("What this search is based on") },
+        { id: "scan", label: t("Job scan") },
+        { id: "direction", label: t("Search basis") },
         { id: "market", label: t("Market today") },
-        { id: "jobs", label: t("Openings worth a look") },
-        { id: "recommended", label: t("Companies worth approaching") },
+        { id: "jobs", label: t("Openings") },
+        { id: "recommended", label: t("Suggested companies") },
         { id: "wish", label: t("Wish list") },
         { id: "companies", label: t("Target companies") },
       ]}
@@ -218,7 +222,7 @@ function WishList() {
   return (
     <div className="card tracker">
       <h2>{t("Wish list")}</h2>
-      <p className="sub">{t("Jobs you are not ready to apply for yet. Come back, check they are still open, and decide. Analyse sends the link to step 3.")}</p>
+      <p className="sub">{t("Jobs you are not ready to apply for yet. Come back, check they are still open, and decide. Analyze sends the link to step 3.")}</p>
       <div className="row"><Btn small busyKey="save" onClick={() => post("save", { kind: "saveJob", job: {} })}>{t("+ Add job")}</Btn></div>
       {rows.length === 0 ? (
         <p className="sub">{t("Nothing saved yet. Save an opening from the scan, or add one by hand.")}</p>
@@ -235,8 +239,8 @@ function WishList() {
                   <td>{cell(row, "title", "Job position")}</td>
                   <td>{cell(row, "location", "Location")}</td>
                   <td>{cell(row, "url", "Job link")}</td>
-                  <td>{row.tier ? <span className="badge">{row.tier}</span> : <span className="sub">—</span>}</td>
-                  <td className="sub clip" title={[row.fit, row.visa].filter(Boolean).join(" · ")}>{[row.fit, row.visa].filter(Boolean).join(" · ") || "—"}</td>
+                  <td>{row.tier ? <span className="badge">{row.tier}</span> : null}</td>
+                  <td className="sub clip" title={[row.fit, row.visa].filter(Boolean).join(". ")}>{[row.fit, row.visa].filter(Boolean).join(". ") || ""}</td>
                   <td>
                     <select id={`w-decision-${row.id}`} aria-label={t("Decision")} value={row.decision} onChange={(e) => commit(row.id, { decision: e.target.value as WishJob["decision"] })}>
                       {WISH_DECISIONS.map((s) => <option key={s} value={s}>{t(s)}</option>)}
@@ -245,13 +249,13 @@ function WishList() {
                   <td>
                     {row.open && <span className={`badge ${row.open === "open" ? "good" : "warn"}`}>{t(row.open === "open" ? "Open" : "Could not confirm")}</span>}{" "}
                     <span className="sub">{day(row.lastChecked)}</span>{" "}
-                    <Btn small busyKey={`chk-${row.id}`} disabled={!isLink(row.url)} onClick={() => post(`chk-${row.id}`, { kind: "checkJob", id: row.id })}>{t("Check")}</Btn>
+                    <Btn small busyKey={`chk-${row.id}`} disabled={!isLink(row.url)} onClick={() => post(`chk-${row.id}`, { kind: "checkJob", id: row.id })}>{t("Still open?")}</Btn>
                   </td>
                   <td>{cell(row, "notes", "Notes")}</td>
                   <td className="sub">{day(row.savedAt)}</td>
                   <td>
                     {isLink(row.url) && <a className="btn s" href={row.url} target="_blank" rel="noopener noreferrer">{t("Open link")}</a>}{" "}
-                    <button type="button" className="btn s" disabled={!isLink(row.url)} onClick={() => openJD(row.url)}>{t("Analyse")}</button>{" "}
+                    <button type="button" className="btn s" disabled={!isLink(row.url)} onClick={() => openJD(row.url)}>{t("Analyze")}</button>{" "}
                     <button type="button" className="btn s" aria-label={t("Delete row")} onClick={() => remove(row.id)}>✕</button>
                   </td>
                 </tr>
@@ -317,7 +321,7 @@ function Companies() {
                       <td>{cell(row, "contact", "Contact and outreach")}</td>
                       <td>{cell(row, "notes", "Notes")}</td>
                       <td>
-                        <button type="button" className="btn s" onClick={() => setOpen(open === row.id ? null : row.id)}>{row.openings.length}{fresh > 0 && <> · {fresh} {t("new")}</>}</button>
+                        <button type="button" className="btn s" onClick={() => setOpen(open === row.id ? null : row.id)}>{row.openings.length}{fresh > 0 && <>, {fresh} {t("new")}</>}</button>
                       </td>
                       <td className="sub">{day(row.lastChecked) || t("Never")}</td>
                       <td>
@@ -337,13 +341,13 @@ function Companies() {
         <div className="card">
           <div className="row"><h2 className="grow">{detail.company || t("Untitled")}</h2><button type="button" className="btn s" onClick={() => setOpen(null)}>{t("Close")}</button></div>
           <Working busyKey={`research-${detail.id}`} />
-          <h3>{t("Openings")} {detail.lastChecked && <small className="sub">· {t("Last checked")} {day(detail.lastChecked)}</small>}</h3>
+          <h3>{t("Openings")} {detail.lastChecked && <small className="sub">{t("Last checked")} {day(detail.lastChecked)}</small>}</h3>
           {!detail.lastChecked && <p className="sub">{t("Not researched yet. Research searches this company's careers page for roles that fit your profile and finds people to reach.")}</p>}
           {detail.lastChecked && detail.openings.length === 0 && <p className="sub">{t("No fitting opening found at the last check.")}</p>}
           {detail.openings.map((x) => (
             <div className="it" key={x.url}>
               <div className="row">
-                <div className="grow"><h3>{x.title}</h3><p className="sub">{x.location} · {t("First seen")} {day(x.firstSeen)}</p></div>
+                <div className="grow"><h3>{x.title}</h3><p className="sub">{x.location}, {t("First seen")} {day(x.firstSeen)}</p></div>
                 {x.isNew && <span className="badge good">{t("New")}</span>}
                 <span className={`badge ${LINK[x.link][1]}`}>{t(LINK[x.link][0])}</span>
                 <a href={x.url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a>
@@ -361,7 +365,7 @@ function Companies() {
               <p className="sub">{t("Found through public web search. Titles can be out of date, so open each profile before sending.")}</p>
               <PeopleList
                 targets={detail.people.output.targets}
-                action={(p) => <button type="button" className="btn s" onClick={() => { commit(detail.id, { contact: `${p.name} · ${p.title}` }); toast(t("Saved as the contact for this company.")); }}>{t("Save as my contact for this company")}</button>}
+                action={(p) => <button type="button" className="btn s" onClick={() => { commit(detail.id, { contact: `${p.name}, ${p.title}` }); toast(t("Saved as the contact for this company.")); }}>{t("Save as my contact for this company")}</button>}
               />
               <p className="sub">{detail.people.output.note}</p>
               <AuditBox r={detail.people} />

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CoachCategory, CoachData, CoachItem, CoachMode, CoachPrompt } from "@/lib/schemas";
-import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, download, saveBlob, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
 const CATS: [CoachCategory | "auto", string][] = [
   ["auto", "Auto (balanced)"],
@@ -29,8 +29,9 @@ type Recognition = { start: () => void; stop: () => void; onresult: ((e: { resul
 
 export function CoachTab() {
   const { state, patch, t, toast, run, lang } = useApp();
-  const [view, setView] = useState<"material" | "practice" | "history">("material");
+  const [view, setView] = useUrlState<"material" | "practice" | "history">("coach", "material", ["material", "practice", "history"]);
   const coach = state.coach;
+  const [items, moreItems] = useCapped(coach.items, 10);
   const setCoach = (c: CoachData) => patch({ coach: c });
 
   const [jdIds, setJdIds] = useState<string[]>([]);
@@ -135,11 +136,10 @@ export function CoachTab() {
           <div className="f">
             <span>{t("Story bank")}</span>
             {coach.storyBank.text ? (
-              <small><span className="badge good">{t("Loaded")}</span> {coach.storyBank.name} · {coach.storyBank.text.length.toLocaleString()} {t("characters")} · {coach.storyBank.updatedAt?.slice(0, 10)}</small>
+              <small>{coach.storyBank.name}, {coach.storyBank.text.length.toLocaleString()} {t("characters")}, {coach.storyBank.updatedAt?.slice(0, 10)}</small>
             ) : (
               <small>{t("Your own stories make the questions and feedback specific to you. Without one the coach uses your resume only.")}</small>
             )}
-            <small className="tip">{t("Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.")}</small>
             <div className="pills sm" role="tablist">
               {([["file", "Upload file"], ["link", "Google Drive link"], ["paste", "Paste text"]] as const).map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={bankMode === id} onClick={() => { setBankMode(id); setBankInput(""); }}>{t(label)}</button>
@@ -149,11 +149,15 @@ export function CoachTab() {
               <div className="row">
                 <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md,.csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const form = new FormData(); form.append("file", f); loadBank({ method: "POST", body: form }); } e.target.value = ""; }} />
                 <Btn small busyKey="bank" onClick={() => fileRef.current?.click()}>{t("Choose file")}</Btn>
-                <small>.docx · .pdf · .txt · .md · .csv</small>
+                <small>.docx, .pdf, .txt, .md, .csv</small>
               </div>
             )}
             {bankMode === "link" && (
               <>
+                <details>
+                  <summary className="sub">{t("The file must be shared as \"Anyone with the link\"")}</summary>
+                  <small>{t("Google Drive: the link only works when the file is shared as \"Anyone with the link\" (Share → General access). Private files cannot be read because the app never signs in to Google; download those and upload the file instead. Google Sheets are read as the first tab unless the link points to another tab.")}</small>
+                </details>
                 <input type="url" id="bank-link" aria-label={t("Google Drive link")} placeholder="https://docs.google.com/…" value={bankInput} onChange={(e) => setBankInput(e.target.value)} />
                 <div className="row"><Btn small busyKey="bank" disabled={!bankInput.trim()} onClick={() => loadBank(json({ link: bankInput.trim() }))}>{t("Read link")}</Btn></div>
               </>
@@ -175,7 +179,7 @@ export function CoachTab() {
                 return (
                   <label className="check" key={a.id}>
                     <input type="checkbox" id={`coach-jd-${a.id}`} checked={jdIds.includes(a.id)} onChange={(e) => setJdIds(e.target.checked ? [...jdIds, a.id] : jdIds.filter((x) => x !== a.id))} />
-                    <span>{a.analysis.output.meta.company || t("Untitled")} · {a.analysis.output.meta.title} <small>{n ? `${n} ${t("prepared questions from step 3")}` : t("no prepared questions yet; the coach writes them from the JD")}</small></span>
+                    <span>{a.analysis.output.meta.company || t("Untitled")}, {a.analysis.output.meta.title} <small>{n ? `${n} ${t("prepared questions from step 3")}` : t("no prepared questions yet; the coach writes them from the JD")}</small></span>
                   </label>
                 );
               })
@@ -197,7 +201,7 @@ export function CoachTab() {
           {CATS.map(([id, label]) => <button key={id} role="tab" aria-selected={category === id} onClick={() => setCategory(id)}>{t(label)}</button>)}
         </div>
         <div className="row">
-          <Btn primary={!prompt} busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t(prompt ? "Next question" : "Start")}</Btn>
+          <Btn primary={!prompt} busyKey="coach-next" disabled={!state.profile.savedAt} onClick={() => next()}>{t(prompt ? "Next question" : "Get a question")}</Btn>
           <span className="sub">{t("One question at a time. Auto balances the categories and brings back what scored low.")}</span>
         </div>
 
@@ -209,11 +213,11 @@ export function CoachTab() {
                 {prompt.source && <span className="sub">{prompt.source}</span>}
                 {prompt.demo && <span className="badge warn">{t("Sample output")}</span>}
               </div>
-              <p className="qq" style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.4 }}>{prompt.question}</p>
+              <p className="qq" style={{ fontWeight: 600 }}>{prompt.question}</p>
               {prompt.audit ? (
                 <span className="sub">
                   <span className={`badge ${prompt.audit.demo ? "warn" : prompt.audit.approved ? "good" : "bad"}`}>{t(prompt.audit.demo ? "Sample output" : prompt.audit.approved ? "Approved" : "Not approved")}</span>{" "}
-                  {prompt.audit.audits.length} {t("auditors")}: {prompt.audit.audits.map((a) => a.score).join(" · ")}
+                  {prompt.audit.audits.length} {t("auditors")}: {prompt.audit.audits.map((a) => a.score).join(", ")}
                 </span>
               ) : (
                 <span className="sub">{t("Prepared and reviewed in step 3.")}</span>
@@ -233,7 +237,7 @@ export function CoachTab() {
                   <button type="button" className="btn" onClick={() => (running ? stopAll() : setRunning(true))}>{t(running ? "Stop timer" : "Start timer")}</button>
                   <button type="button" className="btn" onClick={dictate}>{t(listening ? "Stop dictation" : "Dictate answer")}</button>
                   <b style={{ fontVariantNumeric: "tabular-nums", color: seconds > limit ? "var(--bad)" : "inherit" }}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} / {Math.floor(limit / 60)}:{String(limit % 60).padStart(2, "0")}</b>
-                  <span className="sub">{t(modeLabel)}: {lo}–{hi} {t("words")}{mode === "30s" ? ` · ${t("about 5 sentences")}` : ""}</span>
+                  <span className="sub">{t(modeLabel)}: {lo}–{hi} {t("words")}{mode === "30s" ? `, ${t("about 5 sentences")}` : ""}</span>
                 </div>
                 <textarea id="coach-answer" aria-label={t("Your answer")} style={{ minHeight: mode === "30s" ? 120 : 220 }} placeholder={t("Speak with dictation or type your answer in English.")} value={answer} onChange={(e) => setAnswer(e.target.value)} />
                 <div className="row">
@@ -307,14 +311,14 @@ export function CoachTab() {
         {rep && (
           <div className="it">
             <div className="row">
-              <h3 className="grow">{t("Last 7 days")} · {rep.total} {t("questions")} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
+              <h3 className="grow">{t("Last 7 days")}: {rep.total} {t("questions")} <span className="sub">{rep.at.slice(0, 10)}</span></h3>
               {rep.demo && <span className="badge warn">{t("Sample output")}</span>}
               <button type="button" className="btn s" onClick={() => saveBlob(new Blob([reportMd], { type: "text/markdown" }), `weekly-report-${rep.at.slice(0, 10)}.md`)}>{t("Download report")}</button>
             </div>
             <div className="row">{Object.entries(rep.counts).map(([k, v]) => <span className="chip" key={k}>{t(CAT_NAME[k] ?? k)} {v}</span>)}</div>
             <div className="revs">
               {([["Recurring strengths", rep.output.strengths], ["Weak areas", rep.output.weakAreas], ["Prepare next", rep.output.prepare]] as const).map(([title, list]) => (
-                <div className="rev" key={title}><b>{t(title)}</b>{list.length ? <ul>{list.map((x) => <li key={x}>{t(WEAK[x.replace(/ \(\d+x\)$/, "")] ?? x)}{/ \(\d+x\)$/.exec(x)?.[0] ?? ""}</li>)}</ul> : <span className="sub">–</span>}</div>
+                <div className="rev" key={title}><b>{t(title)}</b>{list.length ? <ul>{list.map((x) => <li key={x}>{t(WEAK[x.replace(/ \(\d+x\)$/, "")] ?? x)}{/ \(\d+x\)$/.exec(x)?.[0] ?? ""}</li>)}</ul> : <span className="sub">{t("None")}</span>}</div>
               ))}
             </div>
             {rep.output.delivery30 && <p className="sub"><b>{t("30 seconds")}</b>: {rep.output.delivery30}</p>}
@@ -329,7 +333,7 @@ export function CoachTab() {
             <table>
               <thead><tr><th>{t("Date")}</th><th>{t("Category")}</th><th>{t("Question")}</th><th>{t("Length")}</th><th>{t("Score")}</th><th /></tr></thead>
               <tbody>
-                {coach.items.map((i) => (
+                {items.map((i) => (
                   <tr key={i.id}>
                     <td style={{ whiteSpace: "nowrap" }}>{i.at.slice(0, 10)}</td>
                     <td>{t(CAT_NAME[i.category])}</td>
@@ -341,6 +345,7 @@ export function CoachTab() {
                 ))}
               </tbody>
             </table>
+            {moreItems}
           </div>
         )}
       </div>

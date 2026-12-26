@@ -5,7 +5,7 @@ import type { ActionKind, AnalysisRecord, TrackerRow } from "@/lib/schemas";
 import { fill, tier, today, trackerTSV } from "@/lib/text";
 import { PeopleList } from "./People";
 import { ResumeReview, type Accepted } from "./ResumeReview";
-import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, ReviewFlag, saveBlob, send, useApp, Working } from "./ui";
+import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, ReviewFlag, saveBlob, send, useApp, useUrlState, Working } from "./ui";
 
 const TABS: [ActionKind, string][] = [
   ["fineTune", "Fine tune"],
@@ -15,8 +15,6 @@ const TABS: [ActionKind, string][] = [
   ["networking", "Networking"],
 ];
 const TIER = { apply: ["dot on", "Apply now"], tune: ["dot mid", "Fine-tune first, then re-assess"], risky: ["dot", "Risky. Suggest not applying"] } as const;
-const VERDICT = { green: "good", mint: "good", yellow: "warn", orange: "warn", red: "bad" } as const;
-const VERDICT_TEXT = { green: "Apply now", mint: "Apply after light edits", yellow: "Apply after targeted edits", orange: "Long shot", red: "Skip" } as const;
 const FIT = { ok: "good", risk: "bad", unknown: "warn" } as const;
 const FIT_ITEM = { region: "Region", sponsorship: "Sponsorship", work_mode: "Work type", full_time: "Full time", role: "Role", domain: "Domain" } as const;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
@@ -39,7 +37,8 @@ export function JDTab() {
         {state.analyses.map((a) => (
           <button type="button" key={a.id} className="entry" aria-current={a.id === selected} onClick={() => setSelected(a.id)}>
             <span className="t1">{a.analysis.output.meta.company || t("Untitled")}</span>
-            <span className="sub">{a.gate.average.toFixed(1)} · {a.analysis.output.meta.title}</span>
+            <span className="sub">{a.analysis.output.meta.title}</span>
+            <span className="sub">{a.gate.average.toFixed(1)}</span>
           </button>
         ))}
       </div>
@@ -94,7 +93,7 @@ function NewJD({ onDone }: { onDone: (id: string) => void }) {
       </div>
       {fallback && <p className="note">{t("This page could not be read. Paste the job description above, then run the analysis again.")}</p>}
       <div className="row">
-        <Btn primary busyKey="analyze" disabled={!state.profile.savedAt || (!url.trim() && text.trim().length < 300)} onClick={analyse}>{t("Analysis")}</Btn>
+        <Btn primary busyKey="analyze" disabled={!state.profile.savedAt || (!url.trim() && text.trim().length < 300)} onClick={analyse}>{t("Analyze")}</Btn>
       </div>
       <Working busyKey="analyze" />
     </div>
@@ -106,7 +105,7 @@ function NewJD({ onDone }: { onDone: (id: string) => void }) {
 function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () => void }) {
   const app = useApp();
   const { state, t, run, lang, putRecord, patch, toast, go } = app;
-  const [tab, setTab] = useState<ActionKind | "assessment">("assessment");
+  const [tab, setTab] = useUrlState<ActionKind | "assessment">("jd", "assessment", ["assessment", ...TABS.map(([id]) => id)]);
   const fileRef = useRef<HTMLInputElement>(null);
   const a = record.analysis.output;
   const failed = record.analysis.quoteCheck.failed;
@@ -177,8 +176,8 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           <div className="grow">
             <h2>{a.meta.title || t("Untitled")}</h2>
             <p className="sub">
-              {[a.meta.company, a.meta.location].filter(Boolean).join(" · ")}
-              {record.jdUrl && <> · <a href={record.jdUrl} target="_blank" rel="noopener noreferrer">{t("Job link")}</a></>}
+              {[a.meta.company, a.meta.location].filter(Boolean).join(", ")}
+              {record.jdUrl && <> <a href={record.jdUrl} target="_blank" rel="noopener noreferrer">{t("Job link")}</a></>}
             </p>
           </div>
           <input ref={fileRef} type="file" hidden accept=".docx,.pdf,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadRevised(f); e.target.value = ""; }} />
@@ -196,60 +195,59 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
         <div className="gate">
           <div className="big">{record.gate.average.toFixed(1)}</div>
           <div className="grow">
-            <div className="light"><span className={dotClass} />{t(tierLabel)}</div>
+            <div className="light" title={fill(t("Apply: average of {average} or more, every reviewer {min} or more. Fine-tune and re-assess: average {tuneFrom} or more. Below {tuneFrom}: risky, suggest not applying."), state.config.thresholds.jd)}><span className={dotClass} />{t(tierLabel)}</div>
             <ReviewFlag reviews={[record.analysis, record.panelAudit]} />
-            <div className="sub">{fill(t("Apply: average ≥ {average} and every reviewer ≥ {min} · fine-tune and re-assess: average {tuneFrom} or more · below {tuneFrom} risky, suggest not applying"), state.config.thresholds.jd)}</div>
+            <p>{a.strategy.instruction}</p>
             <div className="sub">
-              {t("Assessment history")}: {record.history.map((h, i) => `v${i + 1} ${h.average.toFixed(1)}`).join(" → ")}
-              {record.history.length > 1 && ` (${delta >= 0 ? "+" : ""}${delta.toFixed(1)})`}
+              {t("ATS after revisions")}: {Math.round(a.projectedAts.score)}%
+              {record.history.length > 1 && <>. {t("Assessment history")}: {record.history.map((h, i) => `v${i + 1} ${h.average.toFixed(1)}`).join(", ")} ({delta >= 0 ? "+" : ""}{delta.toFixed(1)})</>}
             </div>
           </div>
         </div>
-        <Reviewers panel={record.panel} />
-        {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
-        <p className="sub">{a.companyContext}</p>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("Metric")}</th><th>{t("Assessment")}</th><th>{t("Basis")}</th></tr></thead>
-            <tbody>
-              <tr><td>{t("Strategy verdict")}</td><td><span className={`badge ${VERDICT[a.strategy.verdict]}`}>{t(VERDICT_TEXT[a.strategy.verdict])}</span></td><td>{a.strategy.instruction}</td></tr>
-              <tr><td>{t("Current ATS match")}</td><td className="n">{Math.round(a.atsMatch.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.atsMatch.basis}</td></tr>
-              <tr><td>{t("Recruiter interview probability")}</td><td className="n">{Math.round(a.recruiterProbability.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.recruiterProbability.basis}</td></tr>
-              <tr><td>{t("Projected ATS after revisions")}</td><td className="n">{Math.round(a.projectedAts.score)}% <span className="sub">{t("estimate")}</span></td><td>{a.projectedAts.basis}</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Label")}</th><th>{t("Note")}</th></tr></thead>
-            <tbody>
-              {a.requirements.map((r, i) => (
-                <tr key={i}><td><Quote e={r.requirement} failed={failed} /></td><td><Quote e={r.evidence} failed={failed} /></td><td><LabelBadge label={r.label} /></td><td>{r.note}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="tw">
-          <table>
-            <thead><tr><th>{t("Missing keyword")}</th><th>{t("Where to add")}</th><th>{t("Why")}</th><th>{t("Label")}</th></tr></thead>
-            <tbody>
-              {a.missingKeywords.map((k) => (
-                <tr key={k.keyword}><td><b>{k.keyword}</b></td><td>{k.whereToAdd}</td><td>{k.reason}</td><td><LabelBadge label={k.label} /></td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Reviewers panel={record.panel} compact />
         <div className="row sub">
           <b>{t("Profile fit")}</b>
           {a.profileFit.map((f) => <span key={f.item} className={`badge ${FIT[f.status]}`} title={f.note}>{t(FIT_ITEM[f.item])} {f.status === "ok" ? "✓" : f.status === "risk" ? "✕" : "?"}</span>)}
         </div>
-        <AuditBox r={record.analysis} title="Review of the assessment" />
+        <h3>{t("To fix")}</h3>
+        <div className="tw">
+          <table>
+            <thead><tr><th>{t("Item")}</th><th>{t("What to do")}</th><th>{t("Label")}</th></tr></thead>
+            <tbody>
+              {a.missingKeywords.map((k) => (
+                <tr key={k.keyword}><td><b>{k.keyword}</b></td><td>{k.whereToAdd}: {k.reason}</td><td><LabelBadge label={k.label} /></td></tr>
+              ))}
+              {a.requirements.filter((r) => r.label !== "confirmed").map((r, i) => (
+                <tr key={i}><td><Quote bare e={r.requirement} failed={failed} /></td><td>{r.note}</td><td><LabelBadge label={r.label} /></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details open={failed.length > 0}>
+          <summary>{t("JD requirements and your evidence")} (✓ {a.requirements.filter((r) => r.label === "confirmed").length}/{a.requirements.length})</summary>
+          <p className="sub">{a.companyContext}</p>
+          <div className="tw">
+            <table>
+              <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Label")}</th></tr></thead>
+              <tbody>
+                {a.requirements.map((r, i) => (
+                  <tr key={i}><td><Quote bare e={r.requirement} failed={failed} /></td><td><Quote bare e={r.evidence} failed={failed} /></td><td><LabelBadge label={r.label} /></td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details>
+          <summary>{t("Fidelity review")} ({new Set([...(record.panelAudit?.audits ?? []), ...record.analysis.audits].flatMap((x) => x.issues)).size} {t("flagged")})</summary>
+          {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
+          <AuditBox r={record.analysis} title="Review of the assessment" />
+        </details>
         <div><button type="button" className="btn s" onClick={remove}>{t("Delete this analysis")}</button></div>
       </div>
 
       {tab !== "assessment" && (
         <div className="card">
-          <h2>{a.meta.company ? `${a.meta.company} · ` : ""}{t(TABS.find(([id]) => id === tab)![1])}</h2>
+          <div><h2>{t(TABS.find(([id]) => id === tab)![1])}</h2><p className="sub">{a.meta.company}</p></div>
           <FollowUp key={tab} record={record} kind={tab} resume={resume} onReassess={reassess} changed={changed} />
         </div>
       )}
@@ -335,12 +333,12 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       <div className="plain">
         {o && (
           <div className="it">
-            <h3>{t("Step 1 · What this role needs")}</h3>
+            <h3>{t("Step 1: What this role needs")}</h3>
             <p><LabelBadge label={o.coreProblem.label} /> <b>{t("Core problem")}</b>: {o.coreProblem.text}</p>
           </div>
         )}
         <div className="it">
-          <h3>{t("Step 2 · Your reason")}</h3>
+          <h3>{t("Step 2: Your reason")}</h3>
           <div className="f">
             <label htmlFor="cover-story">{t("Why this company and this role?")}</label>
             <textarea id="cover-story" style={{ minHeight: 110 }} placeholder={t("Your view of the company and your reason for applying, in your own words. The letter opens with it.")} value={input} onChange={(e) => setInput(e.target.value)} />
@@ -355,7 +353,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         {o && !o.needsStory && r && (
           <div className="it">
             <div className="row">
-              <h3 className="grow">{t("Step 3 · Draft letter")}</h3>
+              <h3 className="grow">{t("Step 3: Draft letter")}</h3>
               <span className="sub">{words(o.letter)} {t("words")}</span>
               <button type="button" className="btn s" onClick={async () => toast(t((await copy(o.letter)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
               <button type="button" className="btn s" onClick={() => download(`/api/export?kind=letter&id=${record.id}&format=docx`, toast)}>{t("Download .docx")}</button>
@@ -403,14 +401,14 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
                   <summary>
                     <span className="row"><span className="num">Q{++n}</span><span className="badge">{q.interviewer}</span></span>
                     <span className="qq">{q.question}</span>
-                    <span className="hint">{t("Show key points")} ▾</span>
+                    <span className="hint">{t("Show key points")}</span>
                   </summary>
                   <div className="back">
                     <b>{t("Key elements expected")}</b>
                     <ul>{q.keyElements.map((k) => <li key={k}>{k}</li>)}</ul>
                     <p className="sub"><b>{t("Must prove")}</b>: {q.mustProve}</p>
                     <b>{t("Your evidence")}</b>
-                    {q.evidence.quote.trim() ? <Quote e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub"><span className="badge bad">{t("Needs confirmation")}</span> {t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
+                    {q.evidence.quote.trim() ? <Quote bare e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub"><span className="badge bad">{t("Needs confirmation")}</span> {t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
                     <p className="sub"><b>{t("Likely concern")}</b>: {q.concern}</p>
                   </div>
                 </details>
@@ -423,7 +421,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
           <div className="tw" style={{ marginTop: 8 }}>
             <table>
               <thead><tr><th>{t("JD requirement")}</th><th>{t("Your evidence")}</th><th>{t("Likely question")}</th><th>{t("Risk")}</th><th>{t("Preparation")}</th></tr></thead>
-              <tbody>{r.output.riskMap.map((x, i) => <tr key={i}><td><Quote e={x.requirement} failed={r.quoteCheck.failed} /></td><td><Quote e={x.evidence} failed={r.quoteCheck.failed} /></td><td>{x.likelyQuestion}</td><td>{x.risk}</td><td>{x.preparation}</td></tr>)}</tbody>
+              <tbody>{r.output.riskMap.map((x, i) => <tr key={i}><td><Quote bare e={x.requirement} failed={r.quoteCheck.failed} /></td><td><Quote bare e={x.evidence} failed={r.quoteCheck.failed} /></td><td>{x.likelyQuestion}</td><td>{x.risk}</td><td>{x.preparation}</td></tr>)}</tbody>
             </table>
           </div>
         </details>
@@ -481,7 +479,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       <div className="row"><span className="sub grow">{t("Found through public web search. Titles can be out of date, so open each profile before sending.")}</span>{retry(r.runs)}</div>
       <Working busyKey={busyKey} />
       {record.networkTarget && <p className="sub"><b>{t("Contact for this job")}</b>: {record.networkTarget}</p>}
-      <PeopleList targets={r.output.targets} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name} · ${p.title}`)}>{t("Save to tracker as my contact for this job")}</Btn>} />
+      <PeopleList targets={r.output.targets} action={(p) => <Btn small busyKey="target" onClick={() => setTarget(`${p.name}, ${p.title}`)}>{t("Save to tracker as my contact for this job")}</Btn>} />
       <p className="sub">{r.output.note}</p>
       <AuditBox r={r} />
     </div>

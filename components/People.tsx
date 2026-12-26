@@ -26,10 +26,10 @@ export function PeopleList({ targets, action }: { targets: Person[]; action?: (p
             const count = words(m.text);
             return (
               <div className="plain" key={k}>
-                <p className="sub"><b>{t("Message")} {k + 1} · {m.angle}</b></p>
+                <p className="sub"><b>{t("Message")} {k + 1}: {m.angle}</b></p>
                 <p className="rw msg">{m.text}</p>
                 <div className="row sub">
-                  <span className={count > 75 || marks !== 1 ? "badge bad" : ""}>{count} / 75 {t("words")} · {marks} {t("question")}</span>
+                  <span className={count > 75 || marks !== 1 ? "badge bad" : ""}>{count} / 75 {t("words")}, {marks} {t("question")}</span>
                   <button type="button" className="btn s" onClick={async () => toast(t((await copy(m.text)) ? "Copied" : "Copying was blocked by the browser."))}>{t("Copy")}</button>
                 </div>
               </div>
