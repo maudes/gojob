@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { COMPANY_STATUSES, WISH_DECISIONS, type LinkStatus, type ScoutData, type ScoutSettings, type WatchCompany, type WishJob } from "@/lib/schemas";
-import { ConfirmDelete, Dialog, EMPTY, EntryFoot, Facts, RecordForm, Row, useOpen, type Draft, type Field } from "./list";
+import { ConfirmDelete, Dialog, EMPTY, EntryFoot, Facts, RecordForm, Row, useOpen, isLink, NeedsLink, PostingLink, type Draft, type Field } from "./list";
 import { PeopleList } from "./People";
 import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, ReviewFlag, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
@@ -14,7 +14,6 @@ const VISA = { offered: ["Sponsorship stated", "good"], not_mentioned: ["Visa no
 const HEAT = { warming: ["Warming", "good"], steady: ["Steady", ""], cooling: ["Cooling", "bad"], unknown: ["No clear signal", "warn"] } as const;
 const LINK: Record<LinkStatus, [string, string]> = { verified: ["Link opened and read", "good"], unverified: ["Could not read the page. Open it to check", "warn"], sample: ["Not checked", "warn"] };
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
-const isLink = (u: string) => /^https?:\/\//.test(u);
 
 /* ---------- Headhunter scan ---------- */
 
@@ -218,8 +217,8 @@ function Jobs({ keep, ready, onFind }: Finder) {
                     {WISH_DECISIONS.filter((d) => d !== "Applied" || row.decision === d).map((d) => <option key={d} value={d}>{t(d)}</option>)}
                   </select>
                 )}
-                {isLink(row.url) ? <a className="btn s" href={row.url} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a> : <button type="button" className="btn s" disabled>{t("Open posting")}</button>}
-                <button type="button" className={`btn s${row.decision === "Want to apply" && !tracked(row) && isLink(row.url) ? " p" : ""}`} disabled={!isLink(row.url)} onClick={() => openJD(row.url)}>{t("Analyze")}</button>
+                <PostingLink url={row.url} />
+                {isLink(row.url) ? <button type="button" className={`btn s${row.decision === "Want to apply" && !tracked(row) ? " p" : ""}`} onClick={() => openJD(row.url)}>{t("Analyze")}</button> : <NeedsLink label="Analyze" />}
               </>
             }
           >

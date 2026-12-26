@@ -223,3 +223,5 @@ details > summary { cursor: pointer; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 /* Keeps the line breaks the user typed. */
 .lines { white-space: pre-wrap; }
+/* Looks unavailable but can be pressed, to say what is missing. */
+.btn.off { opacity: .45; }

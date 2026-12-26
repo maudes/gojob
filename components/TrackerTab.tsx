@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Profile, TrackerRow } from "@/lib/schemas";
 import { today, TRACKER_COLUMNS, trackerTSV } from "@/lib/text";
-import { ConfirmDelete, EMPTY, Facts, RecordForm, Row, useOpen, type Draft, type Field } from "./list";
+import { ConfirmDelete, EMPTY, Facts, PostingLink, RecordForm, Row, useOpen, type Draft, type Field } from "./list";
 import { api, Btn, copy, send, useApp } from "./ui";
 
 const HEAD: Record<(typeof TRACKER_COLUMNS)[number], string> = {
@@ -81,7 +81,7 @@ export function TrackerTab() {
                   <select aria-label={t("Status")} value={row.status} onChange={(e) => change(row.id, { status: e.target.value as TrackerRow["status"] })}>
                     {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                   </select>
-                  {/^https?:\/\//.test(row.jobLink) ? <a className="btn s" href={row.jobLink} target="_blank" rel="noopener noreferrer">{t("Open posting")}</a> : <button type="button" className="btn s" disabled>{t("Open posting")}</button>}
+                  <PostingLink url={row.jobLink} />
               </>
             }
           >

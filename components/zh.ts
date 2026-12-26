@@ -536,6 +536,7 @@ export const ZH: Record<string, string> = {
   "Sheet link": "試算表連結",
   "Open sheet": "開啟試算表",
   "Only the link is saved. The app does not read or change your sheet, so paste copied rows yourself.": "這裡只存連結。app 不會讀取或修改你的試算表，複製的內容要自己貼上。",
+  "No job link yet. Open Edit details and add one that starts with https://.": "這筆還沒有職缺連結。請按「修改資料」，填入 https:// 開頭的網址。",
   "Recent news": "近期動態",
   "Not checked": "未查核",
   "No new companies found.": "沒有找到新公司。",
