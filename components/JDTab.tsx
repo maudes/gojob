@@ -274,7 +274,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
       const r = await send<{ record: AnalysisRecord }>("POST", "/api/run", { kind: "action", lang, id: record.id, action: kind, input });
       putRecord(r.record);
     });
-  const retry = (runs: number) => <RetryButton runs={runs} feature={kind} busyKey={busyKey} onRetry={generate} label="Retry this tab only" />;
+  const retry = (runs: number) => <RetryButton runs={runs} feature={kind} busyKey={busyKey} onRetry={generate} />;
   const start = (label: string, hint: string) => (
     <div className="plain">
       <div className="row"><Btn primary busyKey={busyKey} onClick={generate}>{t(label)}</Btn><span className="sub">{t(hint)}</span></div>
@@ -293,19 +293,32 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
         toast(res.missedInFile.length ? t("Saved. Some changes could not be placed in the original file; check the download.") : t("Saved to the resume for this JD. Re-assess to see whether the score improved."));
       });
     const o = r.output;
+    const ask = o.additions.filter((x) => x.label === "needs_confirmation");
+    const extra = o.additions.filter((x) => x.label !== "needs_confirmation");
+    const addition = (x: (typeof o.additions)[number], i: number) => <p key={i}><LabelBadge label={x.label} /> {x.suggestion} <span className="sub">{x.basis}</span></p>;
     return (
       <div className="plain">
-        <div className="row"><b>{t("Headline tags")}</b>{o.headlineTags.map((x) => <span className="chip" key={x}>{x}</span>)}<span className="grow" />{record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r.runs)}</div>
-        <Working busyKey={busyKey} />
-        <p className="sub">{t("The full resume tailored to this JD. Accept, reject or edit each change, then re-assess to see whether the score improved.")}</p>
-        <ResumeReview text={resume} changes={o.changes} exportQuery={`scope=jd&id=${record.id}`} busyKey="apply-jd" onApply={applyChanges} />
         <div className="row">
-          <Btn primary={changed} busyKey="reassess" disabled={!changed} onClick={onReassess}>{t("Re-assess with this resume")}</Btn>
-          <span className="sub">{t("Re-runs the whole assessment above: score, three reviewers, table, proof and fidelity review. Never limited after a resume change.")}</span>
+          {!r.demo && !r.approved && <span className="badge bad">{t("Failed the fidelity review. Check the flagged items before accepting.")}</span>}
+          <span className="grow" />
+          {record.ceiling ? <span className="sub">{t("Ceiling reached")}</span> : retry(r.runs)}
         </div>
-        {o.bulletOrder.length > 0 && (
+        <Working busyKey={busyKey} />
+        {ask.length > 0 && (
           <div className="it">
-            <h3>{t("Suggested bullet order")}</h3>
+            <h3>{t("Answer first")}</h3>
+            {ask.map(addition)}
+          </div>
+        )}
+        <ResumeReview text={resume} changes={o.changes} exportQuery={`scope=jd&id=${record.id}`} busyKey="apply-jd" onApply={applyChanges} />
+        {changed && <div className="row"><Btn primary busyKey="reassess" onClick={onReassess}>{t("Re-assess with this resume")}</Btn></div>}
+        <details>
+          <summary>{t("Headline tags")}</summary>
+          <div className="row" style={{ marginTop: 8 }}>{o.headlineTags.map((x) => <span className="chip" key={x}>{x}</span>)}</div>
+        </details>
+        {o.bulletOrder.length > 0 && (
+          <details>
+            <summary>{t("Suggested bullet order")}</summary>
             {o.bulletOrder.map((b) => (
               <div key={b.section}>
                 <p><b>{b.section}</b> <span className="sub">{b.reason}</span></p>
@@ -313,15 +326,18 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
                 {b.drop.length > 0 && <p className="sub">{t("Consider dropping")}: {b.drop.join(" / ")}</p>}
               </div>
             ))}
-          </div>
+          </details>
         )}
-        {o.additions.length > 0 && (
-          <div className="it">
-            <h3>{t("Skills and side projects to add")}</h3>
-            {o.additions.map((x, i) => <p key={i}><LabelBadge label={x.label} /> {x.suggestion} <span className="sub">{x.basis}</span></p>)}
-          </div>
+        {extra.length > 0 && (
+          <details>
+            <summary>{t("Skills and side projects to add")} ({extra.length})</summary>
+            {extra.map(addition)}
+          </details>
         )}
-        <AuditBox r={r} />
+        <details>
+          <summary>{t("Fidelity review")}</summary>
+          <AuditBox r={r} />
+        </details>
       </div>
     );
   }
