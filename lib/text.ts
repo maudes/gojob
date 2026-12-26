@@ -57,6 +57,12 @@ export function tier(average: number, min: number, rule: JDThresholds): "apply" 
 }
 
 /** Fill {name} placeholders in an interface string, after it has been translated. */
+/** Which interview group a question belongs to. "Engineering lead" and "Peer PM" are the team, not the product lead. */
+export function isProductLead(interviewer: string): boolean {
+  if (/peer|同儕/i.test(interviewer)) return false;
+  return /(head|director|vp|lead|manager).*product|product.*(head|director|lead|manager)|hiring manager|產品(主管|經理|總監|負責人)|用人主管/i.test(interviewer);
+}
+
 export function fill(text: string, values: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole));
 }

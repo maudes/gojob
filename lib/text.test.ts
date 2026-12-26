@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyToText, diffOps, fill, tier, trackerTSV, TRACKER_COLUMNS, type DiffOp } from "./text.ts";
+import { applyToText, diffOps, fill, isProductLead, tier, trackerTSV, TRACKER_COLUMNS, type DiffOp } from "./text.ts";
 
 const shown = (ops: DiffOp[], hide: DiffOp["type"]) => ops.filter((o) => o.type !== hide).map((o) => o.text).join("");
 
@@ -92,4 +92,9 @@ test("accepted changes: applied in place, and a change that is not found is repo
 
 test("accepted changes: a dollar sign in the new text is kept as typed", () => {
   assert.equal(applyToText("Saved money", [{ find: "Saved money", replace: "Saved [$X] in year one" }]).text, "Saved [$X] in year one");
+});
+
+test("interview groups: the product lead's side, in English and 繁中", () => {
+  for (const who of ["Product lead", "Head of Product", "Director of Product", "Hiring manager", "產品主管", "產品總監", "用人主管"]) assert.equal(isProductLead(who), true, who);
+  for (const who of ["Engineering lead", "QA manager", "Peer PM", "Designer", "工程主管", "設計師", "同儕產品經理"]) assert.equal(isProductLead(who), false, who);
 });

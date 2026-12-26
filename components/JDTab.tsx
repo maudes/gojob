@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ActionKind, AnalysisRecord, TrackerRow } from "@/lib/schemas";
-import { fill, tier, today, trackerTSV } from "@/lib/text";
+import { fill, tier, today, trackerTSV, isProductLead } from "@/lib/text";
 import { PeopleList } from "./People";
 import { ResumeReview, type Accepted } from "./ResumeReview";
 import { api, AuditBox, Btn, copy, download, LabelBadge, Quote, RetryButton, Reviewers, ReviewFlag, saveBlob, send, useApp, useUrlState, Working } from "./ui";
@@ -271,6 +271,7 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
   const [edit, setEdit] = useState<string | null>(null);
   const [drafted, setDrafted] = useState(false);
   const [askRewrite, setAskRewrite] = useState(false);
+  const [allOpen, setAllOpen] = useState(false);
   const busyKey = `action-${kind}`;
   const generate = () =>
     run(busyKey, async () => {
@@ -444,43 +445,24 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
     if (!r) return start("Prepare interview questions", "At least 12 in-depth questions from the product lead and the team, with the key points expected.");
     const groups = new Map<string, typeof r.output.questions>();
     for (const q of r.output.questions) {
-      const key = /lead|head|manager|director|vp/i.test(q.interviewer) ? "Product lead interview" : "Team interview";
+      const key = isProductLead(q.interviewer) ? "Product lead interview" : "Team interview";
       groups.set(key, [...(groups.get(key) ?? []), q]);
     }
+    const unproven = r.output.questions.filter((q) => !q.evidence.quote.trim()).length;
+    const toggleAll = () => {
+      document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = !allOpen));
+      setAllOpen(!allOpen);
+    };
     let n = 0;
     return (
       <div className="plain" id="iv">
+        {!r.demo && !r.approved && <div><span className="badge bad">{t("Failed the fidelity review. Check the flagged items before relying on this.")}</span></div>}
         <div className="row">
-          <span className="sub grow">{t("Tap a card to see what a strong answer contains")}</span>
-          <button type="button" className="btn s" onClick={() => document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = true))}>{t("Open all")}</button>
-          <button type="button" className="btn s" onClick={() => document.querySelectorAll<HTMLDetailsElement>("#iv details.qcard").forEach((d) => (d.open = false))}>{t("Close all")}</button>
+          <span className="grow">{unproven > 0 && <span className="badge bad">{fill(t("{n} of {total} questions have no resume evidence"), { n: unproven, total: r.output.questions.length })}</span>}</span>
+          <button type="button" className="btn s" onClick={toggleAll}>{t(allOpen ? "Close all" : "Open all")}</button>
           {retry(r.runs)}
         </div>
         <Working busyKey={busyKey} />
-        {[...groups].map(([group, qs]) => (
-          <div className="plain" key={group}>
-            <div className="grp">{t(group)}</div>
-            <div className="qgrid">
-              {qs.map((q) => (
-                <details className="qcard" key={q.question}>
-                  <summary>
-                    <span className="row"><span className="num">Q{++n}</span><span className="badge">{q.interviewer}</span></span>
-                    <span className="qq">{q.question}</span>
-                    <span className="hint">{t("Show key points")}</span>
-                  </summary>
-                  <div className="back">
-                    <b>{t("Key elements expected")}</b>
-                    <ul>{q.keyElements.map((k) => <li key={k}>{k}</li>)}</ul>
-                    <p className="sub"><b>{t("Must prove")}</b>: {q.mustProve}</p>
-                    <b>{t("Your evidence")}</b>
-                    {q.evidence.quote.trim() ? <Quote bare e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub"><span className="badge bad">{t("Needs confirmation")}</span> {t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
-                    <p className="sub"><b>{t("Likely concern")}</b>: {q.concern}</p>
-                  </div>
-                </details>
-              ))}
-            </div>
-          </div>
-        ))}
         <details>
           <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("Risk map")}</summary>
           <div className="tw" style={{ marginTop: 8 }}>
@@ -490,7 +472,37 @@ function FollowUp({ record, kind, resume, onReassess, changed }: { record: Analy
             </table>
           </div>
         </details>
-        <AuditBox r={r} />
+        {[...groups].map(([group, qs]) => (
+          <div className="plain" key={group}>
+            <div className="grp">{t(group)}</div>
+            <div className="qgrid">
+              {qs.map((q) => (
+                <details className="qcard" key={q.question}>
+                  <summary>
+                    <span className="num">Q{++n}</span>
+                    <span className="qq">{q.question}</span>
+                    <span className="row">
+                      {group === "Team interview" && <span className="sub">{q.interviewer}</span>}
+                      {!q.evidence.quote.trim() && <span className="badge bad">{t("No evidence")}</span>}
+                    </span>
+                  </summary>
+                  <div className="back">
+                    <b>{t("Your evidence")}</b>
+                    {q.evidence.quote.trim() ? <Quote bare e={q.evidence} failed={r.quoteCheck.failed} /> : <p className="sub">{t("No resume evidence. Prepare a real example or state your scope plainly.")}</p>}
+                    <b>{t("Key elements expected")}</b>
+                    <ul>{q.keyElements.map((k) => <li key={k}>{k}</li>)}</ul>
+                    <p className="sub"><b>{t("Must prove")}</b>: {q.mustProve}</p>
+                    <p className="sub"><b>{t("Likely concern")}</b>: {q.concern}</p>
+                  </div>
+                </details>
+              ))}
+            </div>
+          </div>
+        ))}
+        <details>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("Fidelity review")}</summary>
+          <AuditBox r={r} />
+        </details>
       </div>
     );
   }
