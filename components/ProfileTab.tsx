@@ -268,7 +268,7 @@ export function ProfileTab() {
             <ResumeReview text={state.profile.resumeText} changes={stale ? out.changes.filter((c) => state.profile.resumeText.includes(c.find)) : out.changes} exportQuery="scope=profile" busyKey="apply-profile" onApply={applyChanges} />
           </div>
           <details>
-            <summary>{t("Fidelity review")}{flagged > 0 && ` (${flagged} ${t("flagged")})`}</summary>
+            <summary>{t("Fidelity review")}{flagged > 0 && ` (${flagged} ${t("to check")})`}</summary>
             {health.panelAudit && <AuditBox r={health.panelAudit} title="Review of the three scores" />}
             <AuditBox r={health.check} title="Review of the assessment and resume changes" />
           </details>

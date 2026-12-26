@@ -112,6 +112,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
   const [tab, setTab] = useUrlState<ActionKind | "assessment">("jd", "assessment", ["assessment", ...TABS.map(([id]) => id)]);
   const fileRef = useRef<HTMLInputElement>(null);
   const a = record.analysis.output;
+  const flagged = new Set([...(record.panelAudit?.audits ?? []), ...record.analysis.audits].flatMap((x) => x.issues)).size;
   const failed = record.analysis.quoteCheck.failed;
   const resume = record.tailoredText ?? state.profile.resumeText;
   const changed = resume !== record.assessedText;
@@ -242,7 +243,7 @@ function Result({ record, onDeleted }: { record: AnalysisRecord; onDeleted: () =
           </div>
         </details>
         <details>
-          <summary>{t("Fidelity review")} ({new Set([...(record.panelAudit?.audits ?? []), ...record.analysis.audits].flatMap((x) => x.issues)).size} {t("flagged")})</summary>
+          <summary>{t("Fidelity review")}{flagged > 0 && ` (${flagged} ${t("to check")})`}</summary>
           {record.panelAudit && <AuditBox r={record.panelAudit} title="Review of the three scores" />}
           <AuditBox r={record.analysis} title="Review of the assessment" />
         </details>

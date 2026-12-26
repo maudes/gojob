@@ -254,59 +254,59 @@ export function HealthGate({ gate, reviews, children }: { gate: Gate; reviews: (
 }
 
 const CHECKS: [keyof Audit["checks"], string][] = [
-  ["resumeQuotesVerbatim", "Resume quotes word for word"],
-  ["jdQuotesVerbatim", "JD quotes word for word"],
+  ["resumeQuotesVerbatim", "Resume quotes"],
+  ["jdQuotesVerbatim", "JD quotes"],
   ["noInventedFacts", "No invented facts"],
-  ["labelsCorrect", "Labels correct"],
-  ["alignedWithProfile", "Matches profile"],
+  ["labelsCorrect", "Labels"],
+  ["alignedWithProfile", "Profile"],
 ];
 
 /** The fidelity gate: five auditors above 95, every box ticked, every quote found in its source. */
 export function AuditBox({ r, title = "Fidelity review" }: { r: AuditResult; title?: string }) {
   const { t } = useApp();
   const issues = [...new Set(r.audits.flatMap((a) => a.issues))];
+  const failed = r.quoteCheck.failed;
   const [shown, more] = useCapped(issues, 3);
-  const passed = r.demo || r.approved;
+  // A sample run reviews nothing, so it shows no scores or ticks.
+  if (r.demo) {
+    return (
+      <div className="audit">
+        <div><b>{t(title)}</b> <span className="badge warn">{t("Sample output, nothing was reviewed")}</span></div>
+      </div>
+    );
+  }
   const head = (
     <>
-      <b>{t(title)}</b> {r.demo ? <span className="badge warn">{t("Sample output")}</span> : <span className={`badge ${r.approved ? "good" : "bad"}`}>{t(r.approved ? "Approved" : "Not approved")}</span>}
+      <b>{t(title)}</b> <span className={`badge ${r.approved ? "good" : "bad"}`}>{r.approved ? "✓" : "✕"} {t(r.approved ? "Approved" : "Not approved")}</span>
     </>
   );
   const body = (
     <>
-      <div className="sub">
-        {r.audits.length} {t("auditors")}: {r.audits.map((a) => a.score).join(", ")} ({t("needs all 5 above 95 and every box ticked")})
-      </div>
-      <div className="sub">
+      <div className="row">
         {CHECKS.map(([key, label]) => {
           const ok = r.audits.filter((a) => a.checks[key]).length;
-          return (
-            <span key={key} style={{ marginRight: 12, color: ok === r.audits.length ? undefined : "var(--bad)" }}>
-              {ok === r.audits.length ? "✓" : "✕"} {t(label)} {ok}/{r.audits.length}
-            </span>
-          );
+          const all = ok === r.audits.length;
+          return <span key={key} className={`badge ${all ? "good" : "bad"}`} title={`${ok}/${r.audits.length}`}>{all ? "✓" : "✕"} {t(label)}</span>;
         })}
-        <span>
-          {r.quoteCheck.verified}/{r.quoteCheck.total} {t("quotes found in source")}
-        </span>
+        {failed.length > 0 && <span className="badge bad">✕ {r.quoteCheck.verified}/{r.quoteCheck.total} {t("quotes found in source")}</span>}
       </div>
-      {!passed && <p className="note bad">{t("This result did not pass the fidelity review, even after one automatic repair. Check the flagged items below before relying on it, or retry.")}</p>}
-      {issues.length > 0 && (
-        <details open={!r.approved}>
-          <summary>{t("Flagged by auditors")} ({issues.length})</summary>
-          <ul>{shown.map((x) => <li key={x}>{x}</li>)}</ul>
-          {more}
-        </details>
-      )}
-      {r.quoteCheck.failed.length > 0 && (
-        <details open>
-          <summary>{t("Quotes not found word for word")} ({r.quoteCheck.failed.length})</summary>
-          <ul>{r.quoteCheck.failed.map((f, i) => <li key={i}>{f.source}: {f.quote}</li>)}</ul>
-        </details>
-      )}
+      <details>
+        <summary>{t("Items to check")} ({issues.length + failed.length})</summary>
+        <div className="sub">
+          {r.audits.length} {t("auditors")}: {r.audits.map((a) => a.score).join(", ")} ({t("needs all 5 above 95 and every box ticked")})
+        </div>
+        {issues.length > 0 && <ul>{shown.map((x) => <li key={x}>{x}</li>)}</ul>}
+        {more}
+        {failed.length > 0 && (
+          <>
+            <div className="sub">{t("Quotes not found word for word")}</div>
+            <ul>{failed.map((f, i) => <li key={i}>{f.source}: {f.quote}</li>)}</ul>
+          </>
+        )}
+      </details>
     </>
   );
-  return passed ? (
+  return r.approved ? (
     <details className="audit">
       <summary>{head}</summary>
       {body}

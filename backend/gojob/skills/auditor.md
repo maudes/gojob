@@ -15,7 +15,7 @@ Checks (true only when there is not a single violation):
 - alignedWithProfile: the output respects the PROFILE settings (roles, domains, region, sponsorship, work type, full time).
 
 score: 0 to 100 for overall faithfulness to the sources. 100 means nothing to correct.
-issues: each violation in one short sentence that names the offending text. Empty when there are none.
+issues: each violation in one short sentence that names the offending text. Empty when there are none. Write them in words the candidate understands, saying which part of the result is meant, never a field name such as recruiterProbability.basis.
 Judge faithfulness only. Do not judge writing quality or whether you agree with the advice.
 
 ## part: focus-1
