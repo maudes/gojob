@@ -1,10 +1,12 @@
 """Step 2, headhunter scan: web search for openings, then link, quote and audit checks."""
 from __future__ import annotations
 
+import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from . import context_blocks as P
+from . import sample_data
 from .model_client import AgentError, has_credentials, run_with_search
 from .extract import is_safe_url
 from .jobpage import read_job_page
@@ -52,7 +54,22 @@ def verify_links(urls: list[str]) -> dict[str, str]:
         return dict(zip(unique, pool.map(check, unique)))
 
 
-def _demo_report(profile: dict, settings: dict) -> dict:
+_MADE_UP_STORIES = [
+    ("Building in {domain} with no matching opening yet.", "Raised a funding round and announced a new product line.", "Ask a product lead about their roadmap, not for a job."),
+    ("Moving its {domain} products onto one platform.", "Hired a new head of product last month.", "Ask the new head of product what they are changing first."),
+    ("Selling {domain} hardware through partners, where integrations matter.", "Signed a distribution partner in a new market.", "Ask a partner manager which integration is hardest."),
+    ("Adding software services to its {domain} devices.", "Opened an engineering office in Dublin.", "Comment on their launch post, then ask one question."),
+    ("Rebuilding its {domain} app after a slow release year.", "Published a public roadmap for next year.", "Ask about one item on the roadmap that matches your work."),
+]
+
+
+def _made_up_suggestion(used: set[str], domain: str, role: str, proof: dict) -> dict:
+    name = sample_data.made_up_company(used)
+    why, signal, approach = random.choice(_MADE_UP_STORIES)
+    return {"company": name, "url": "https://example.com/careers", "signal": signal, "signalUrl": "", "why": why.format(domain=domain), "roleType": role, "approach": approach, "proof": proof, "label": "inference"}
+
+
+def _demo_report(profile: dict, settings: dict, used: set[str]) -> dict:
     role = (profile["roles"] or ["Product Manager"])[0]
     domain = (profile["domains"] or ["your domain"])[0]
     line = next((ln.strip() for ln in profile["resumeText"].split("\n") if len(ln.strip()) > 40), "")
@@ -60,38 +77,50 @@ def _demo_report(profile: dict, settings: dict) -> dict:
     heats = ["steady", "warming", "unknown"]
     first_region = settings["regions"][0] if settings["regions"] else "Remote"
     return {
-        "headline": "Sample result. A real scan searches each region for openings and market signals that fit your profile.",
+        "headline": "A real scan searches each region for openings and market signals that fit your profile.",
         "direction": [
-            {"theme": f"Sample: {domain}", "searchFor": f"Sample: {role} roles close to the work this resume line shows.", "proof": proof},
+            {"theme": domain, "searchFor": f"{role} roles close to the work this resume line shows.", "proof": proof},
         ],
         "regions": [
             {
                 "region": r,
                 "heat": heats[i % 3],
-                "summary": "Sample text. A real scan summarises hiring activity, funding and layoffs for this region, with a source link.",
+                "summary": "A real scan summarises hiring activity, funding and layoffs for this region, with a source link.",
                 "label": "inference",
                 "sourceUrl": "",
             }
             for i, r in enumerate(settings["regions"])
         ],
         "jobs": [
-            {"tier": "A", "company": "Sample Devices Co", "title": f"Senior {role}", "location": f"{first_region} · Hybrid", "visa": "offered", "visaNote": "Sample: posting states relocation support.", "posted": "unverified", "url": "https://example.com/jobs/sample-1", "fit": f"Sample: direct match with your {domain} background.", "proof": proof, "label": "inference"},
-            {"tier": "B", "company": "Sample Networks Ltd", "title": f"{role}, Platform", "location": "Remote", "visa": "not_mentioned", "visaNote": "Sample: visa not mentioned, confirm with the recruiter.", "posted": "unverified", "url": "https://example.com/jobs/sample-2", "fit": "Sample: adjacent industry where the same platform skills transfer.", "proof": proof, "label": "inference"},
-            {"tier": "C", "company": "Sample AI Labs", "title": f"{role}, Developer Platform", "location": "Remote", "visa": "needs_confirmation", "visaNote": "Sample: hiring location unclear.", "posted": "unverified", "url": "https://example.com/jobs/sample-3", "fit": "Sample: your experience is a lever in a different field.", "proof": proof, "label": "needs_confirmation"},
+            {"tier": "A", "company": sample_data.made_up_company(used), "title": f"Senior {role}", "location": f"{first_region} · Hybrid", "visa": "offered", "visaNote": "Posting states relocation support.", "posted": "unverified", "url": "https://example.com/jobs/sample-1", "fit": f"Direct match with your {domain} background.", "proof": proof, "label": "inference"},
+            {"tier": "B", "company": sample_data.made_up_company(used), "title": f"{role}, Platform", "location": "Remote", "visa": "not_mentioned", "visaNote": "Visa not mentioned, confirm with the recruiter.", "posted": "unverified", "url": "https://example.com/jobs/sample-2", "fit": "Adjacent industry where the same platform skills transfer.", "proof": proof, "label": "inference"},
+            {"tier": "C", "company": sample_data.made_up_company(used), "title": f"{role}, Developer Platform", "location": "Remote", "visa": "needs_confirmation", "visaNote": "Hiring location unclear.", "posted": "unverified", "url": "https://example.com/jobs/sample-3", "fit": "Your experience is a lever in a different field.", "proof": proof, "label": "needs_confirmation"},
         ],
-        "companies": [
-            {"company": "Sample Home Robotics", "url": "https://example.com/careers", "signal": "Sample: recent funding round and a new product line.", "signalUrl": "", "why": f"Sample: building in {domain} with no matching opening yet.", "roleType": role, "approach": "Sample: reach a product lead with a question about their roadmap, not a job request.", "proof": proof, "label": "inference"},
-        ],
+        "companies": [_made_up_suggestion(used, domain, role, proof)],
         "weekly": "",
-        "priorities": ["Sample: save one job to your wish list and analyse it in step 3."],
+        "priorities": ["Save one job to your wish list and analyse it in step 3."],
         "unreachable": [],
     }
 
 
-def run_scout(profile: dict, settings: dict, history: list[dict], lang: P.Lang, runs: int) -> dict:
+def _wanted(companies: list[dict], unwanted: list[str]) -> list[dict]:
+    """Drop companies the candidate already follows or has turned down."""
+    gone = {n.strip().lower() for n in unwanted}
+    return [c for c in companies if c["company"].strip().lower() not in gone]
+
+
+def _with_undecided(found: list[dict], undecided: list[dict]) -> list[dict]:
+    """New suggestions first, then the ones still waiting for a decision, each company once."""
+    names = {c["company"].strip().lower() for c in found}
+    return found + [c for c in undecided if c["company"].strip().lower() not in names]
+
+
+def run_scout(profile: dict, settings: dict, history: list[dict], lang: P.Lang, runs: int, unwanted: list[str] = [], undecided: list[dict] = []) -> dict:
     at = now_iso()
     if not has_credentials():
-        output = _demo_report(profile, settings)
+        used = {n.strip().lower() for n in [*unwanted, *(c["company"] for c in undecided)]}
+        output = _demo_report(profile, settings, used)
+        output["companies"] = _with_undecided(_wanted(output["companies"], unwanted), undecided)
         return {**demo_audit(), "output": output, "links": {j["url"]: "sample" for j in output["jobs"]}, "dropped": 0, "at": at, "runs": runs, "meta": stamp()}
     week_ago = datetime.now(timezone.utc).timestamp() - 7 * 86400
     previous = "\n".join(
@@ -99,14 +128,14 @@ def run_scout(profile: dict, settings: dict, history: list[dict], lang: P.Lang, 
         for h in history
         if datetime.fromisoformat(h["at"].replace("Z", "+00:00")).timestamp() >= week_ago
     )
-    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, previous)}"
+    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, previous)}\n{P.scout_unwanted_block(unwanted)}"
     text = run_with_search(system=P.system(P.skill("scout"), lang), user=context, max_searches=min(30, 8 + len(settings["regions"]) * 4), max_tokens=24000)
     try:
         parsed = ScoutReport.model_validate(parse_loose_json(text, "headhunter agent")).dump()
     except ValueError as err:
         raise AgentError("The headhunter agent did not return a usable list. Retry.") from err
     jobs, dropped = keep_linked(parsed["jobs"])
-    output = {**parsed, "jobs": jobs[:MAX_JOBS], "companies": parsed["companies"][:MAX_COMPANIES]}
+    output = {**parsed, "jobs": jobs[:MAX_JOBS], "companies": _with_undecided(_wanted(parsed["companies"], unwanted)[:MAX_COMPANIES], undecided)}
     sources = {"resume": redact(profile["resumeText"]), "jd": ""}
     with ThreadPoolExecutor(max_workers=2) as pool:
         audit_f = pool.submit(with_audit, produce=lambda _e: output, context=context, lang=lang, repair=False, note=AUDIT_NOTE, check=lambda o: check_quotes(o, sources))
@@ -126,7 +155,7 @@ def _audit_and_links(output: dict, context: str, profile: dict, lang: P.Lang, ur
     return audit, links
 
 
-def refresh_part(profile: dict, settings: dict, report: dict, part: str, lang: P.Lang) -> dict:
+def refresh_part(profile: dict, settings: dict, report: dict, part: str, lang: P.Lang, unwanted: list[str] = [], undecided: list[dict] = []) -> dict:
     """Replace only the openings or only the companies with items not shown before in this scan."""
     old = report["output"]
     shown = dict(report.get("shown") or {"jobs": [], "companies": []})
@@ -135,16 +164,19 @@ def refresh_part(profile: dict, settings: dict, report: dict, part: str, lang: P
     refreshes = report.get("refreshes", 0) + 1
 
     if not has_credentials():
-        fresh = _demo_report(profile, settings)
+        used = {n.strip().lower() for n in [*unwanted, *shown["companies"], *(c["company"] for c in undecided)]}
+        fresh = _demo_report(profile, settings, used)
         if part == "jobs":
-            items = [{**j, "company": f"{j['company']} ({refreshes + 1})", "url": f"{j['url']}-r{refreshes}"} for j in fresh["jobs"]]
+            items = [{**j, "url": f"{j['url']}-r{refreshes}"} for j in fresh["jobs"]]
             links = {j["url"]: "sample" for j in items}
         else:
-            items = [{**c, "company": f"{c['company']} ({refreshes + 1})"} for c in fresh["companies"]]
+            items = fresh["companies"]
             links = report["links"]
+        if part == "companies":
+            items = _with_undecided(items, undecided)
         return {**report, "output": {**old, part: items}, "links": links, "shown": shown, "refreshes": refreshes}
 
-    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, '')}"
+    context = f"{P.profile_block(profile)}\n{P.scout_settings_block(settings, '')}\n{P.scout_unwanted_block(unwanted)}"
     user = f"{context}\n{P.scout_refresh_block(part, old.get('direction') or [], shown[part])}"
     text = run_with_search(system=P.system(P.skill("scout"), lang), user=user, max_searches=12, max_tokens=12000)
     try:
@@ -158,7 +190,9 @@ def refresh_part(profile: dict, settings: dict, report: dict, part: str, lang: P
         items = [j for j in kept if j["url"] not in seen][:MAX_JOBS]
     else:
         seen = {c.strip().lower() for c in shown["companies"]}
-        items = [c for c in parsed["companies"] if c["company"].strip().lower() not in seen][:MAX_COMPANIES]
+        items = _wanted([c for c in parsed["companies"] if c["company"].strip().lower() not in seen], unwanted)[:MAX_COMPANIES]
+    if part == "companies":
+        items = _with_undecided(items, undecided)
     output = {**old, part: items}
     audit, links = _audit_and_links(output, context, profile, lang, [j["url"] for j in output["jobs"]])
     return {**report, **audit, "output": output, "links": links, "dropped": dropped, "shown": shown, "refreshes": refreshes, "meta": stamp()}
@@ -173,16 +207,16 @@ def check_company(profile: dict, company: dict, lang: P.Lang) -> dict:
         return {
             "openings": [
                 {
-                    "title": f"Sample: {(profile['roles'] or ['Product Manager'])[0]}",
+                    "title": (profile['roles'] or ['Product Manager'])[0],
                     "location": "Remote",
                     "url": sample,
-                    "fit": "Sample opening. A real check searches this company's careers page.",
+                    "fit": "A real check searches this company's careers page.",
                     "firstSeen": company["openings"][0]["firstSeen"] if seen else now,
                     "isNew": not seen,
                     "link": "sample",
                 }
             ],
-            "note": "Sample result. Add an API key to search this company's current openings.",
+            "note": "Add an API key to search this company's current openings.",
             "audit": demo_audit(),
         }
     context = f"{P.profile_block(profile)}\n<COMPANY>\nName: {company['company']}\nCareers page: {company['careersUrl'] or '(not given, search for it)'}\n</COMPANY>"

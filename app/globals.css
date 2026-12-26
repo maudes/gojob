@@ -160,8 +160,9 @@ ins { background: var(--good-soft); color: var(--good); text-decoration: none; b
 .fold::before { content: "▶"; font-size: 10px; grid-row: span 2; padding-top: 4px; }
 .fold[aria-expanded="true"]::before { content: "▼"; }
 .fold > * { grid-column: 2; }
-.it > .row > select { width: auto; height: auto; padding: 6px 28px 6px 12px; font-size: 13px; border-radius: 999px; }
+.it > .row > select { appearance: none; width: auto; height: auto; padding: 4px 30px 4px 11px; font-size: 13px; font-weight: 550; line-height: 1.6; border-radius: 999px; cursor: pointer; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808797' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .it > .plain { margin-top: 4px; }
+.it .row > div.grow { min-width: min(14em, 100%); }
 .row > h3.grow { min-width: min(14em, 100%); }
 select.compact { width: auto; height: auto; padding: 6px 28px 6px 12px; font-size: 13px; border-radius: 999px; }
 .person summary { cursor: pointer; }
@@ -178,8 +179,11 @@ iframe.onepager { width: 100%; height: 720px; border: 0; border-radius: 12px; ba
 .tracker td.sub { font-size: 13px; }
 .tracker th:first-child, .tracker td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: -2px 0 0 var(--surface); }
 
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
+.facts:empty { display: none; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
 .dlg { position: fixed; inset: 0; background: rgba(8, 10, 16, .5); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 20px; z-index: 5; }
-.dlg > div { background: var(--surface); border-radius: 20px; padding: 26px; width: min(480px, 100%); display: grid; gap: 14px; box-shadow: 0 30px 60px -20px rgba(8, 10, 16, .4); }
+.dlg > div { max-height: calc(100vh - 40px); overflow-y: auto; background: var(--surface); border-radius: 20px; padding: 26px; width: min(480px, 100%); display: grid; gap: 14px; box-shadow: 0 30px 60px -20px rgba(8, 10, 16, .4); }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 500; z-index: 6; max-width: calc(100vw - 32px); box-shadow: 0 12px 30px -10px rgba(8, 10, 16, .45); }
 .foot { font-size: 12px; color: var(--muted); }
 details > summary { cursor: pointer; }

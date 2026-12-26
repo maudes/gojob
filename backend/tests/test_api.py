@@ -1,13 +1,17 @@
 """The HTTP interface the browser uses, end to end, in sample mode (no API key, no network)."""
 from __future__ import annotations
 
+import ast
 import io
+import json
+import re
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gojob import config, files, model_client, scoring, tasks, coach
+from gojob import config, files, model_client, sample_data, scoring, tasks, coach
 from gojob.docx_io import docx_to_text, text_to_docx
 from gojob.api import app
 from gojob.skill_loader import skill
@@ -161,7 +165,7 @@ def test_rewriting_replaces_an_edited_letter(client, saved):
 def test_drafting_a_reason_returns_text_and_stores_nothing(client, saved):
     rec = analyze(client)
     res = client.post("/api/run", json={"kind": "draftReason", "lang": "en", "id": rec["id"]})
-    assert res.status_code == 200 and res.json()["draft"].startswith("(Sample")
+    assert res.status_code == 200 and res.json()["draft"].startswith("[")
     assert client.get("/api/state").json()["analyses"][0]["actions"] == {}
 
 
@@ -522,3 +526,75 @@ def test_an_edited_message_is_saved_for_a_target_company(client, saved):
     res = client.post("/api/scout", json={"kind": "editMessage", "id": cid, "person": 0, "message": 0, "text": "Hi Ana, one question?"})
     assert res.status_code == 200, res.text
     assert res.json()["scout"]["companies"][0]["people"]["output"]["targets"][0]["messages"][0]["edited"] == "Hi Ana, one question?"
+
+
+def scan_once(client):
+    return client.post("/api/scout", json={"kind": "run", "lang": "en"}).json()["scout"]
+
+
+def test_a_suggested_company_you_keep_joins_the_list_with_its_signal(client, saved):
+    suggestion = scan_once(client)["report"]["output"]["companies"][0]
+    scout = client.post("/api/scout", json={"kind": "decide", "name": suggestion["company"], "choice": "watch"}).json()["scout"]
+    row = scout["companies"][0]
+    assert row["company"] == suggestion["company"] and row["signal"] == suggestion["signal"] and row["contact"] == suggestion["approach"]
+    assert row["proof"] == suggestion["proof"] and row["status"] == "Watching"
+    assert scout["report"]["output"]["companies"] == []  # nothing is left waiting
+
+
+def test_a_company_you_turn_down_is_not_suggested_again(client, saved):
+    name = scan_once(client)["report"]["output"]["companies"][0]["company"]
+    scout = client.post("/api/scout", json={"kind": "decide", "name": name, "choice": "skip"}).json()["scout"]
+    assert scout["companies"] == [] and scout["rejected"] == [name]
+    assert name not in [c["company"] for c in scan_once(client)["report"]["output"]["companies"]]
+
+
+def test_an_undecided_suggestion_comes_back_with_the_next_find(client, saved):
+    first = scan_once(client)["report"]["output"]["companies"][0]["company"]
+    found = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
+    names = [c["company"] for c in found["output"]["companies"]]
+    assert first in names and len(names) == 2 and names[0] != first  # the new one comes first
+    again = [c["company"] for c in scan_once(client)["report"]["output"]["companies"]]
+    assert set(names) <= set(again) and len(again) == len(set(again)) == 3  # a new scan keeps both, once each
+
+
+def test_a_company_already_in_the_list_is_not_suggested(client, saved, monkeypatch):
+    monkeypatch.setattr(sample_data, "made_up_company", lambda used, seed=None: "Acme Robotics")
+    client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": "acme robotics"}})
+    assert scan_once(client)["report"]["output"]["companies"] == []
+
+
+def test_a_company_needs_a_name(client, saved):
+    assert client.post("/api/scout", json={"kind": "saveCompany", "company": {}}).status_code == 400
+    cid = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": "Acme"}}).json()["scout"]["companies"][0]["id"]
+    rows = client.patch("/api/scout", json={"list": "companies", "id": cid, "company": "  ", "why": "kept"}).json()["scout"]["companies"]
+    assert rows[0]["company"] == "Acme" and rows[0]["why"] == "kept"
+
+
+def test_made_up_results_do_not_call_themselves_samples(client, saved):
+    scan = scan_once(client)
+    client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "jobs"})
+    report = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
+    cid = client.post("/api/scout", json={"kind": "saveCompany", "company": {"company": report["output"]["companies"][0]["company"]}}).json()["scout"]["companies"][0]["id"]
+    client.post("/api/scout", json={"kind": "checkCompany", "lang": "en", "id": cid})
+    row = client.post("/api/scout", json={"kind": "people", "lang": "en", "id": cid}).json()["scout"]["companies"][0]
+    shown = [scan["report"]["output"], report["output"], row["openings"], row["openingsNote"], row["people"]["output"]]
+    # The example.com paths and the "sample" link status are internal values, never shown as written.
+    text = json.dumps(shown).replace("sample-", "").replace('"link": "sample"', "")
+    assert "sample" not in text.lower()
+    assert not any(c["company"].rstrip().endswith(")") for c in report["output"]["companies"])  # no "(2)" on a name
+
+
+def test_nothing_made_up_calls_itself_a_sample():
+    root = Path(__file__).resolve().parents[1] / "gojob"
+    for name in ("sample_data.py", "scout.py", "coach.py"):
+        texts = [n.value for n in ast.walk(ast.parse((root / name).read_text("utf8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        assert [t for t in texts if re.search(r"\bSample\b|\(sample", t)] == [], name
+
+
+def test_each_made_up_company_has_its_own_name(client, saved):
+    scan_once(client)
+    for _ in range(5):
+        report = client.post("/api/scout", json={"kind": "refresh", "lang": "en", "part": "companies"}).json()["scout"]["report"]
+    names = [c["company"] for c in report["output"]["companies"]]
+    assert len(names) == len(set(names)) == 6
+    assert not any(ch.isdigit() or ch == "(" for name in names for ch in name)

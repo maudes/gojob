@@ -8,7 +8,7 @@ type Usage = { bytes: number; counts: Record<string, number> };
 const KINDS: [string, string][] = [
   ["scans", "Job scans and market history"],
   ["wishlist", "Wish list jobs"],
-  ["companies", "Target companies"],
+  ["companies", "Companies"],
   ["analyses", "Analysed jobs and their tailored resumes"],
   ["tracker", "Tracker rows"],
   ["coach", "Interview practice history"],

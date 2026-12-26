@@ -17,7 +17,7 @@ from .schemas import Profile
 T = TypeVar("T")
 
 EMPTY_COACH = {"storyBank": {"text": "", "name": "", "updatedAt": None}, "items": [], "report": None}
-EMPTY_SCOUT = {"settings": None, "report": None, "history": [], "wishlist": [], "companies": []}
+EMPTY_SCOUT = {"settings": None, "report": None, "history": [], "wishlist": [], "companies": [], "rejected": []}
 
 
 def empty_db() -> dict:

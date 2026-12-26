@@ -43,4 +43,6 @@ Return ONLY one JSON object, no prose before or after:
 At most 8 jobs, ordered by tier then fit. At most 5 companies. One region entry per scanned region. A region's heat is "unknown" unless evidence supports a direction; do not conclude a market is cold without a source.
 
 Refresh
+Never list under "companies" a company named under NOT_WANTED_COMPANIES: the candidate already follows it or turned it down.
+
 When the user message contains a REFRESH block, this is a follow-up to an earlier scan. Keep the DIRECTION given there. Search only for the part it names, return that list with fresh items, leave every other key empty, and never return an item listed under ALREADY_SHOWN.

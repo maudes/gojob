@@ -95,7 +95,7 @@ def analyze_jd(profile: dict, resume_text: str, jd_text: str, lang: P.Lang, runs
     """Matching assessment for one JD. `resume_text` is the tailored version when there is one."""
     if not has_credentials():
         scores = [82, 85, 82] if improved else [68, 76, 71]
-        return {"analysis": demo_reviewed(sample_data.JD_ANALYSIS, runs), "panel": sample_data.panel(scores), "panelAudit": demo_audit(), "gate": gate(scores, JD_NEED_AVERAGE, JD_NEED_MIN)}
+        return {"analysis": demo_reviewed(sample_data.jd_analysis(jd_text), runs), "panel": sample_data.panel(scores), "panelAudit": demo_audit(), "gate": gate(scores, JD_NEED_AVERAGE, JD_NEED_MIN)}
     context = f"{P.profile_block(profile, resume_text)}\n{P.jd_block(jd_text)}"
     sources = {"resume": redact(resume_text), "jd": jd_text}
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -139,7 +139,7 @@ def parse_loose_json(text: str, what: str = "networking agent") -> Any:
 def find_people(context: str, where: dict, lang: P.Lang, runs: int) -> dict:
     """Search the web for people at one company and draft two first-contact messages each."""
     if not has_credentials():
-        return demo_reviewed(sample_data.NETWORKING, runs)
+        return demo_reviewed(sample_data.networking(where["company"]), runs)
     text = model_client.run_with_search(
         system=P.system(P.skill("networking"), lang),
         user=f"{context}\nCompany: {where['company']}\nRole: {where['title']}\nLocation: {where['location']}",
@@ -173,7 +173,8 @@ def run_action(kind: str, profile: dict, record: dict, lang: P.Lang, input_text:
             return demo_reviewed(sample_data.fine_tune(resume_text), runs)
         if kind == "coverLetter":
             return demo_reviewed(sample_data.cover_letter(input_text), runs)
-        return demo_reviewed(getattr(sample_data, kind.upper()), runs)
+        data = sample_data.networking(meta["company"]) if kind == "networking" else sample_data.INTERVIEW
+        return demo_reviewed(data, runs)
 
     context = f"{P.profile_block(profile, resume_text)}\n{P.jd_block(record['jdText'])}"
     sources = {"resume": redact(resume_text), "jd": record["jdText"]}

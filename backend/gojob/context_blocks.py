@@ -89,6 +89,10 @@ def scout_settings_block(s: dict, previous: str) -> str:
 
 
 
+def scout_unwanted_block(names: list[str]) -> str:
+    return "\n".join(["<NOT_WANTED_COMPANIES>", *[f"- {n}" for n in names], "</NOT_WANTED_COMPANIES>"]) if names else ""
+
+
 def scout_refresh_block(part: str, direction: list[dict], shown: list[str]) -> str:
     lines = [f"- {d['theme']}: {d['searchFor']}" for d in direction if d.get("theme")]
     return "\n".join(

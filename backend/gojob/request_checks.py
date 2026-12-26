@@ -116,6 +116,8 @@ class ScoutBody(Req):
     person: int | None = None
     message: int | None = None
     text: str | None = None
+    name: str | None = None
+    choice: Literal["watch", "skip"] | None = None
 
 
 class ScoutEditBody(ScoutJobBody, ScoutCompanyBody):

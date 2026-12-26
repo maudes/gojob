@@ -544,6 +544,30 @@ def _strings(v: Any, limit: int) -> list[str]:
     return [x.strip()[:60] for x in v if isinstance(x, str) and x.strip()][:limit] if isinstance(v, list) else []
 
 
+def unwanted_companies(scout: dict) -> list[str]:
+    return [*(c["company"] for c in scout["companies"] if c["company"].strip()), *scout["rejected"]]
+
+
+def undecided_companies(scout: dict) -> list[dict]:
+    """Suggestions not yet kept or turned down. They stay until the candidate chooses."""
+    gone = {n.strip().lower() for n in unwanted_companies(scout)}
+    found = ((scout["report"] or {}).get("output") or {}).get("companies") or []
+    return [c for c in found if c["company"].strip().lower() not in gone]
+
+
+def new_company(given: dict) -> dict:
+    row = {"id": new_id(), "company": "", "careersUrl": "", "why": "", "roleType": "", "contact": "", "status": "Watching", "notes": "", "addedAt": now_iso(), "lastChecked": None, "openings": [], "openingsNote": ""}
+    for f in COMPANY_FIELDS:
+        row[f] = _s(given.get(f))
+    return row
+
+
+def add_company(scout: dict, row: dict) -> None:
+    name = row["company"].strip().lower()
+    if not name or not any(c["company"].strip().lower() == name for c in scout["companies"]):
+        scout["companies"].insert(0, row)
+
+
 JOB_FIELDS = ("company", "title", "location", "url", "tier", "visa", "posted", "fit", "notes")
 COMPANY_FIELDS = ("company", "careersUrl", "why", "roleType", "contact", "notes")
 
@@ -565,7 +589,7 @@ def scout(req: R.ScoutBody) -> dict:
         settings = {"regions": regions or base["regions"], "languages": languages or base["languages"], "notes": _s(given.get("notes"), 500)}
         report_before = db["scout"]["report"]
         runs = (report_before or {}).get("runs", 0) + 1 if same_day((report_before or {}).get("at"), now_iso()) else 1
-        report = scout_mod.run_scout(profile, settings, db["scout"]["history"], lang, runs)
+        report = scout_mod.run_scout(profile, settings, db["scout"]["history"], lang, runs, unwanted_companies(db["scout"]), undecided_companies(db["scout"]))
 
         def save_run(d: dict) -> dict:
             d["scout"]["settings"] = settings
@@ -585,7 +609,7 @@ def scout(req: R.ScoutBody) -> dict:
         part = body.get("part")
         if part not in ("jobs", "companies"):
             raise fail("Unknown request.")
-        refreshed = scout_mod.refresh_part(profile, db["scout"]["settings"] or scout_mod.default_settings(profile), report_now, part, lang)
+        refreshed = scout_mod.refresh_part(profile, db["scout"]["settings"] or scout_mod.default_settings(profile), report_now, part, lang, unwanted_companies(db["scout"]), undecided_companies(db["scout"]))
 
         def save_refresh(d: dict) -> dict:
             d["scout"]["report"] = refreshed
@@ -607,18 +631,42 @@ def scout(req: R.ScoutBody) -> dict:
         return {"scout": update_db(save_job)}
 
     if kind == "saveCompany":
-        given = body.get("company") or {}
-        row = {"id": new_id(), "company": "", "careersUrl": "", "why": "", "roleType": "", "contact": "", "status": "Watching", "notes": "", "addedAt": now_iso(), "lastChecked": None, "openings": [], "openingsNote": ""}
-        for f in COMPANY_FIELDS:
-            row[f] = _s(given.get(f))
+        row = new_company(body.get("company") or {})
+        if not row["company"]:
+            raise fail("Give the company a name first.")
 
         def save_company(d: dict) -> dict:
-            name = row["company"].strip().lower()
-            if not name or not any(c["company"].strip().lower() == name for c in d["scout"]["companies"]):
-                d["scout"]["companies"].insert(0, row)
+            add_company(d["scout"], row)
             return d["scout"]
 
         return {"scout": update_db(save_company)}
+
+    if kind == "decide":
+        # What to do with a suggested company: keep it, or turn it down for good.
+        choice = body.get("choice")
+        name = (body.get("name") or "").strip().lower()
+        if choice not in ("watch", "skip") or not name:
+            raise fail("Unknown request.")
+
+        def decide(d: dict) -> dict:
+            report_now = d["scout"]["report"]
+            if not report_now:
+                return d["scout"]
+            suggested = report_now["output"]["companies"]
+            picked = [c for c in suggested if c["company"].strip().lower() == name]
+            if choice == "watch" and picked:
+                c = picked[0]
+                row = new_company({**c, "careersUrl": c["url"], "contact": c["approach"]})
+                row.update({"signal": c["signal"], "signalUrl": c["signalUrl"], "label": c["label"]})
+                if c["proof"]["quote"] not in [f["quote"] for f in report_now["quoteCheck"]["failed"]]:
+                    row["proof"] = c["proof"]
+                add_company(d["scout"], row)
+            if choice == "skip" and picked:
+                d["scout"]["rejected"].append(picked[0]["company"])
+            report_now["output"]["companies"] = [c for c in suggested if c not in picked]
+            return d["scout"]
+
+        return {"scout": update_db(decide)}
 
     if kind == "checkJob":
         job = next((j for j in db["scout"]["wishlist"] if j["id"] == body.get("id")), None)
@@ -690,7 +738,8 @@ def scout_edit(req: R.ScoutEditBody) -> dict:
             row = next((c for c in d["scout"]["companies"] if c["id"] == body.get("id")), None)
             if row:
                 for f in COMPANY_FIELDS:
-                    if isinstance(body.get(f), str):
+                    # A company never loses its name.
+                    if isinstance(body.get(f), str) and (f != "company" or body[f].strip()):
                         row[f] = _s(body[f])
                 if body.get("status") in COMPANY_STATUSES:
                     row["status"] = body["status"]

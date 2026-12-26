@@ -458,6 +458,11 @@ export type WatchCompany = {
   lastChecked: string | null;
   openings: WatchOpening[];
   openingsNote: string;
+  // Kept from the suggestion the company came from.
+  signal?: string;
+  signalUrl?: string;
+  label?: ScoutCompany["label"];
+  proof?: ScoutCompany["proof"];
   openingsAudit?: AuditResult;
   people?: Reviewed<Networking>;
 };
@@ -469,5 +474,6 @@ export type ScoutData = {
   history: { at: string; headline: string; regions: { region: string; heat: string }[] }[];
   wishlist: WishJob[];
   companies: WatchCompany[];
+  rejected: string[];
 };
-export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [] };
+export const emptyScout: ScoutData = { settings: null, report: null, history: [], wishlist: [], companies: [], rejected: [] };

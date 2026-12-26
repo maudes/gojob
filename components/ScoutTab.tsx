@@ -1,16 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { COMPANY_STATUSES, WISH_DECISIONS, type LinkStatus, type ScoutData, type ScoutJob, type ScoutSettings, type WatchCompany, type WishJob } from "@/lib/schemas";
 import { PeopleList } from "./People";
-import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
+import { api, AuditBox, Btn, Chips, LabelBadge, Quote, RetryButton, ReviewFlag, send, SideTabs, useApp, useCapped, useUrlState, Working } from "./ui";
 
 type View = "scan" | "jobs" | "companies" | "wish";
 type Res = { scout: ScoutData };
 
 const VISA = { offered: ["Sponsorship stated", "good"], not_mentioned: ["Visa not mentioned", "warn"], needs_confirmation: ["Visa needs confirmation", "warn"] } as const;
 const HEAT = { warming: ["Warming", "good"], steady: ["Steady", ""], cooling: ["Cooling", "bad"], unknown: ["No clear signal", "warn"] } as const;
-const LINK: Record<LinkStatus, [string, string]> = { verified: ["Link opened and read", "good"], unverified: ["Could not read the page. Open it to check", "warn"], sample: ["Sample", "warn"] };
+const LINK: Record<LinkStatus, [string, string]> = { verified: ["Link opened and read", "good"], unverified: ["Could not read the page. Open it to check", "warn"], sample: ["Not checked", "warn"] };
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 const isLink = (u: string) => /^https?:\/\//.test(u);
 
@@ -48,26 +48,35 @@ export function ScoutTab() {
   const { state, scout, t, toast, post, openJD } = useScout();
   const [view, setView] = useUrlState<View>("find", "scan", ["scan", "jobs", "companies", "wish"]);
   const jobRow = useOpen();
-  const companyRow = useOpen();
   const p = state.profile;
   const [settings, setSettings] = useState<ScoutSettings>(scout.settings ?? { regions: p.regions.length ? p.regions : ["Global remote"], languages: ["English"], notes: "" });
   const report = scout.report;
   const o = report?.output;
   const [jobs, moreJobs] = useCapped(o?.jobs ?? [], 5);
-  const [companies, moreCompanies] = useCapped(o?.companies ?? [], 5);
   const saved = new Set(scout.wishlist.map((j) => j.url));
   const watched = new Set(scout.companies.map((c) => c.company.trim().toLowerCase()));
+  // Suggestions the candidate has not decided on yet.
+  const turnedDown = new Set(scout.rejected.map((n) => n.trim().toLowerCase()));
+  const pending = (o?.companies ?? []).filter((c) => !watched.has(c.company.trim().toLowerCase()) && !turnedDown.has(c.company.trim().toLowerCase()));
+  const [reviewing, setReviewing] = useState(false);
   // Without a key a new search only makes sample text, which must not replace real results.
   const keep = !state.config.live && !!report && !report.demo;
   const kept = keep && <p className="sub">{t("No API key, so these results are kept.")}</p>;
 
   const scan = () => post("scout", { kind: "run", settings });
   const refresh = (part: "jobs" | "companies") => post(`refresh-${part}`, { kind: "refresh", part });
+  // The pop-up opens only when asked for, never on its own.
+  const findCompanies = async () => {
+    const res = await refresh("companies");
+    if (!res) return;
+    if (res.scout.report?.output.companies.length) setReviewing(true);
+    else toast(t("No new companies found."));
+  };
   const saveJob = async (j: ScoutJob) => {
     if (await post("save", { kind: "saveJob", job: { ...j, visa: j.visaNote || t(VISA[j.visa][0]) } })) toast(t("Saved to your wish list."));
   };
   const watch = async (company: string, extra: Partial<WatchCompany> = {}) => {
-    if (await post("save", { kind: "saveCompany", company: { company, ...extra } })) toast(t("Added to target companies."));
+    if (await post("save", { kind: "saveCompany", company: { company, ...extra } })) toast(t("Added to your companies."));
   };
 
   const none = (title: string) => (
@@ -179,45 +188,13 @@ export function ScoutTab() {
         })}
       </div>
       {moreJobs}
-    </div>
-  );
-
-  const suggestedPane = !(report && o) ? none("Suggested companies") : (
-    <div className="card">
-      <div className="row"><h2 className="grow">{t("Suggested companies")} ({o.companies.length})</h2><Btn small busyKey="refresh-companies" disabled={keep} onClick={() => refresh("companies")}>{t("Refresh companies")}</Btn></div>
-      <Working busyKey="refresh-companies" />
-      {kept}
-      <div>
-        {companies.map((c) => {
-          const tracked = watched.has(c.company.trim().toLowerCase());
-          return (
-            <Row
-              key={c.company}
-              open={companyRow.open === c.company}
-              onToggle={() => companyRow.toggle(c.company)}
-              head={<><b>{c.company}</b><span className="sub">{c.roleType}</span></>}
-              actions={
-                <>
-                  {isLink(c.url) && <a href={c.url} target="_blank" rel="noopener noreferrer">{t("Careers page")}</a>}
-                  <Btn small busyKey="save" disabled={tracked} onClick={() => watch(c.company, { careersUrl: c.url, why: c.why, roleType: c.roleType, contact: c.approach })}>{t(tracked ? "Company is tracked" : "Add to target companies")}</Btn>
-                </>
-              }
-            >
-              <p className="sub"><b>{t("Signal")}</b>: {c.signal} {isLink(c.signalUrl) && <a href={c.signalUrl} target="_blank" rel="noopener noreferrer">{t("Source")}</a>} <LabelBadge label={c.label} /></p>
-              <p>{c.why}</p>
-              <p className="sub"><b>{t("How to approach")}</b>: {c.approach}</p>
-              <p><Quote e={c.proof} failed={report.quoteCheck.failed} /></p>
-            </Row>
-          );
-        })}
-      </div>
-      {moreCompanies}
-      <p className="sub">{t("Check each source: the auditors only check what is said about you.")}</p>
       <AuditBox r={report} />
     </div>
   );
 
   return (
+    <>
+    {reviewing && report && pending.length > 0 && <Suggestions pending={pending} report={report} onClose={() => setReviewing(false)} />}
     <SideTabs
       value={view}
       onChange={setView}
@@ -227,8 +204,9 @@ export function ScoutTab() {
         { id: "companies", label: t("Companies") },
         { id: "wish", label: t("Wish list") },
       ]}
-      panes={{ scan: scanPane, jobs: jobsPane, companies: <><Companies />{suggestedPane}</>, wish: <WishList /> }}
+      panes={{ scan: scanPane, jobs: jobsPane, companies: <Companies keep={keep} onFind={findCompanies} />, wish: <WishList /> }}
     />
+    </>
   );
 }
 
@@ -296,12 +274,118 @@ function WishList() {
   );
 }
 
-/* ---------- Target companies ---------- */
+/* ---------- Companies ---------- */
 
-function Companies() {
+type Suggested = ScoutReportView["output"]["companies"][number];
+type ScoutReportView = NonNullable<ScoutData["report"]>;
+
+/** Label on the left, answer on the right, so a company can be read line by line. */
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  const { t } = useApp();
+  return (
+    <dl className="facts">
+      {rows.filter(([, value]) => value).map(([label, value]) => (
+        <Fragment key={label}><dt>{t(label)}</dt><dd>{value}</dd></Fragment>
+      ))}
+    </dl>
+  );
+}
+
+function News({ signal, url, label }: { signal?: string; url?: string; label?: Suggested["label"] }) {
+  const { t } = useApp();
+  if (!signal) return null;
+  return <>{signal} {url && isLink(url) && <a href={url} target="_blank" rel="noopener noreferrer">{t("Source")}</a>} {label && <LabelBadge label={label} />}</>;
+}
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  // On the window: a decided card takes the focused button away with it.
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  });
+  return (
+    <div className="dlg">
+      <div role="dialog" aria-modal="true" aria-label={title}>{children}</div>
+    </div>
+  );
+}
+
+/** Keep or turn down each suggestion. Closing leaves the rest for the next find. */
+function Suggestions({ pending, report, onClose }: { pending: Suggested[]; report: ScoutReportView; onClose: () => void }) {
+  const { t, post } = useScout();
+  const decide = (choice: "watch" | "skip", name: string) => post(`decide-${name}`, { kind: "decide", choice, name });
+  const title = `${t("New companies")} (${pending.length})`;
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="row">
+        <h2 className="grow">{title}</h2>
+        <button type="button" className="btn s" autoFocus aria-label={t("Close")} onClick={onClose}>✕</button>
+      </div>
+      <p className="sub">{t("Check each source: the auditors only check what is said about you.")}</p>
+      <ReviewFlag reviews={[report]} />
+      <div>
+        {pending.map((c) => (
+          <div className="it" key={c.company}>
+            <div><h3>{c.company}</h3><p className="sub">{c.roleType}</p></div>
+            <Facts
+              rows={[
+                ["Why", c.why],
+                ["Recent news", <News key="n" signal={c.signal} url={c.signalUrl} label={c.label} />],
+                ["How to approach", c.approach],
+              ]}
+            />
+            <details><summary>{t("Proof")}</summary><p><Quote e={c.proof} failed={report.quoteCheck.failed} /></p></details>
+            <div className="row">
+              {isLink(c.url) && <a className="grow" href={c.url} target="_blank" rel="noopener noreferrer">{t("Careers page")}</a>}
+              <Btn small busyKey={`decide-${c.company}`} onClick={() => decide("skip", c.company)}>{t("Not for me")}</Btn>
+              <Btn primary small busyKey={`decide-${c.company}`} onClick={() => decide("watch", c.company)}>{t("Keep watching")}</Btn>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+const COMPANY_FORM = [
+  ["company", "Company"],
+  ["careersUrl", "Careers page"],
+  ["why", "Why this company"],
+  ["contact", "Contact and outreach"],
+  ["notes", "Notes"],
+] as const;
+type CompanyDraft = Record<(typeof COMPANY_FORM)[number][0], string>;
+
+/** Add or change a company. Nothing is stored until Save. */
+function CompanyForm({ row, taken, onSave, onClose }: { row: WatchCompany | null; taken: string[]; onSave: (draft: CompanyDraft) => void; onClose: () => void }) {
+  const { t, busy } = useScout();
+  const [draft, setDraft] = useState<CompanyDraft>(() => Object.fromEntries(COMPANY_FORM.map(([field]) => [field, row?.[field] ?? ""])) as CompanyDraft);
+  const name = draft.company.trim().toLowerCase();
+  const duplicate = name !== (row?.company.trim().toLowerCase() ?? "") && taken.includes(name);
+  const title = t(row ? "Edit company" : "Add company");
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <form className="plain" onSubmit={(e) => { e.preventDefault(); onSave(draft); }}>
+        <h2>{title}</h2>
+        {COMPANY_FORM.map(([field, label], i) => (
+          <label className="f" key={field}>{t(label)}<input type="text" autoFocus={i === 0} required={field === "company"} value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} /></label>
+        ))}
+        {duplicate && <p className="note bad">{t("This company is already in your list.")}</p>}
+        <div className="row">
+          <button type="submit" className="btn p" disabled={!name || duplicate || busy != null}>{t("Save")}</button>
+          <button type="button" className="btn" onClick={onClose}>{t("Cancel")}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function Companies({ keep, onFind }: { keep: boolean; onFind: () => void }) {
   const { scout, t, toast, post, apply, run, patch, state, openJD } = useScout();
   const rows = scout.companies;
   const { open, setOpen, toggle } = useOpen();
+  const [removing, setRemoving] = useState<WatchCompany | null>(null);
   const saved = new Set(scout.wishlist.map((j) => j.url));
   const edit = (id: string, change: Partial<WatchCompany>) => patch({ scout: { ...state.scout, companies: rows.map((r) => (r.id === id ? { ...r, ...change } : r)) } });
   const commit = (id: string, change: Partial<WatchCompany>) => {
@@ -309,52 +393,74 @@ function Companies() {
     send("PATCH", "/api/scout", { list: "companies", id, ...change }).catch(() => toast(t("Could not save the change.")));
   };
   const remove = (id: string) => run("co", async () => apply(await api<Res>(`/api/scout?list=companies&id=${id}`, { method: "DELETE" })));
-  const cell = (row: WatchCompany, field: "company" | "careersUrl" | "why" | "contact" | "notes", label: string) => (
-    <label className="f">{t(label)}<input type="text" id={`c-${field}-${row.id}`} value={row[field]} onChange={(e) => edit(row.id, { [field]: e.target.value })} onBlur={(e) => commit(row.id, { [field]: e.target.value })} /></label>
-  );
-  const add = async () => {
-    const res = await post("save", { kind: "saveCompany", company: {} });
-    if (res) setOpen(res.scout.companies[0].id);
+  // null: closed. "new": adding. A row: changing that one.
+  const [form, setForm] = useState<WatchCompany | "new" | null>(null);
+  const save = async (draft: CompanyDraft) => {
+    if (form === "new") {
+      const res = await post("save", { kind: "saveCompany", company: draft });
+      if (res) setOpen(res.scout.companies[0].id);
+    } else if (form) {
+      commit(form.id, { ...draft, company: draft.company.trim() });
+    }
+    setForm(null);
   };
-  // One button: look for openings, then look for people, and show both under the company.
-  const research = async (id: string) => {
+  const search = async (id: string, kind: "checkCompany" | "people") => {
     setOpen(id);
-    if (await post(`research-${id}`, { kind: "checkCompany", id })) await post(`research-${id}`, { kind: "people", id });
+    await post(`${kind}-${id}`, { kind, id });
+  };
+  const count = (n: number, one: string, many: string) => `${n} ${t(n === 1 ? one : many)}`;
+  const found = (row: WatchCompany) => {
+    const fresh = row.openings.filter((x) => x.isNew).length;
+    const parts = [
+      row.lastChecked && `${count(row.openings.length, "opening", "openings")}${fresh > 0 ? ` (${fresh} ${t("new")})` : ""}`,
+      row.people && count(row.people.output.targets.length, "contact", "contacts"),
+    ].filter(Boolean);
+    return parts.length ? `${parts.join(", ")}${row.lastChecked ? `. ${day(row.lastChecked)}` : ""}` : t("Not searched yet");
   };
 
   return (
     <div className="card">
-      <div className="row"><h2 className="grow">{t("Target companies")}</h2><Btn small busyKey="save" onClick={add}>{t("+ Add company")}</Btn></div>
-      {rows.length === 0 && <p className="sub">{t("No companies yet. Add one from the scan, or by hand.")}</p>}
+      <div className="row">
+        <h2 className="grow">{t("Companies")}</h2>
+        <Btn small busyKey="refresh-companies" disabled={!scout.report || keep} onClick={onFind}>{t("Find new companies")}</Btn>
+        <Btn small onClick={() => setForm("new")}>{t("+ Add company")}</Btn>
+      </div>
+      <Working busyKey="refresh-companies" />
+      {rows.length === 0 && <p className="sub">{t("No companies yet. Run a job scan, or add one by hand.")}</p>}
       <div>
         {rows.map((row) => {
-          const fresh = row.openings.filter((x) => x.isNew).length;
-          const keep = !state.config.live && (row.openingsAudit?.demo === false || row.people?.demo === false);
+          const keepOpenings = !state.config.live && row.openingsAudit?.demo === false;
+          const keepPeople = !state.config.live && row.people?.demo === false;
           return (
             <Row
               key={row.id}
               open={open === row.id}
               onToggle={() => toggle(row.id)}
-              head={<><b>{row.company || t("Untitled")}</b><span className="sub">{t("Openings")} {row.openings.length}{fresh > 0 && <>, {fresh} {t("new")}</>}. {t("Last checked")}: {day(row.lastChecked) || t("Never")}</span></>}
+              head={<><b>{row.company || t("Untitled")}</b><span className="sub">{found(row)}</span></>}
               actions={
                 <>
                   <select id={`c-status-${row.id}`} aria-label={t("Status")} value={row.status} onChange={(e) => commit(row.id, { status: e.target.value as WatchCompany["status"] })}>
                     {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{t(s)}</option>)}
                   </select>
-                  <Btn small busyKey={`research-${row.id}`} disabled={keep || !row.company.trim()} onClick={() => research(row.id)}>{t(row.lastChecked ? "Refresh" : "Research")}</Btn>
-                  <button type="button" className="btn s" aria-label={t("Delete row")} onClick={() => remove(row.id)}>✕</button>
+                  <Btn small busyKey={`checkCompany-${row.id}`} disabled={keepOpenings || !row.company.trim()} onClick={() => search(row.id, "checkCompany")}>{t("Find openings")}</Btn>
+                  <Btn small busyKey={`people-${row.id}`} disabled={keepPeople || !row.company.trim()} onClick={() => search(row.id, "people")}>{t("Find contacts")}</Btn>
+                  <button type="button" className="btn s" aria-label={t("Delete row")} onClick={() => setRemoving(row)}>✕</button>
                 </>
               }
             >
-              <Working busyKey={`research-${row.id}`} />
-              {keep && <p className="sub">{t("No API key, so these results are kept.")}</p>}
-              <div className="g2">
-                {cell(row, "company", "Company")}
-                {cell(row, "careersUrl", "Careers page")}
-                {cell(row, "why", "Why this company")}
-                {cell(row, "contact", "Contact and outreach")}
-                {cell(row, "notes", "Notes")}
-              </div>
+              <Working busyKey={`checkCompany-${row.id}`} />
+              <Working busyKey={`people-${row.id}`} />
+              {(keepOpenings || keepPeople) && <p className="sub">{t("No API key, so these results are kept.")}</p>}
+              <Facts
+                rows={[
+                  ["Why", row.why],
+                  ["Recent news", row.signal && <News signal={row.signal} url={row.signalUrl} label={row.label} />],
+                  ["How to approach", row.contact],
+                  ["Careers page", isLink(row.careersUrl) && <a href={row.careersUrl} target="_blank" rel="noopener noreferrer">{row.careersUrl}</a>],
+                  ["Notes", row.notes],
+                ]}
+              />
+              {row.proof && <details><summary>{t("Proof")}</summary><p><Quote e={row.proof} /></p></details>}
               {row.lastChecked && row.openings.length === 0 && <p className="sub">{t("No fitting opening found at the last check.")}</p>}
               {row.openings.map((x) => (
                 <div className="it" key={x.url}>
@@ -383,10 +489,22 @@ function Companies() {
                   <AuditBox r={row.people} />
                 </>
               )}
+              <div><button type="button" className="btn s" onClick={() => setForm(row)}>{t("Edit")}</button></div>
             </Row>
           );
         })}
       </div>
+      {form && <CompanyForm row={form === "new" ? null : form} taken={rows.map((r) => r.company.trim().toLowerCase())} onSave={save} onClose={() => setForm(null)} />}
+      {removing && (
+        <Dialog title={t("Delete this company?")} onClose={() => setRemoving(null)}>
+          <h2>{t("Delete this company?")}</h2>
+          <p>{removing.company || t("Untitled")}</p>
+          <div className="row">
+            <button type="button" className="btn p" autoFocus onClick={() => setRemoving(null)}>{t("Cancel")}</button>
+            <button type="button" className="btn" onClick={() => { remove(removing.id); setRemoving(null); }}>{t("Delete")}</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -104,7 +104,7 @@ def next_question(*, profile: dict, coach: dict, records: list[dict], category: 
             "category": category,
             "source": source,
             "question": DEMO_QUESTIONS[category],
-            "storyHint": "Sample question. Add an API key for questions built from your story bank and JDs.",
+            "storyHint": "Add an API key for questions built from your story bank and JDs.",
             "why": "",
             "demo": True,
             "audit": demo_audit(),
@@ -133,6 +133,15 @@ def next_question(*, profile: dict, coach: dict, records: list[dict], category: 
     return {"category": category, "source": source, **out, "demo": False, "audit": result, "meta": stamp()}
 
 
+DEMO_NOTES = {
+    "situation": "Say where and when.",
+    "challenge": "Name what made it hard.",
+    "decision": "Say what you chose.",
+    "impact": "Add the result.",
+    "relevance": "Tie it to this role.",
+}
+
+
 def give_feedback(*, profile: dict, coach: dict, prompt: dict, mode: str, answer: str, seconds: float, jd_text: str, lang: P.Lang) -> tuple[dict, dict]:
     count = len(answer.split())
     lo, hi = TARGET_WORDS[mode]
@@ -140,8 +149,8 @@ def give_feedback(*, profile: dict, coach: dict, prompt: dict, mode: str, answer
         long, short = count > hi, count < lo
         feedback = {
             "score": 62 if long or short else 78,
-            "headline": "Sample feedback. Add an API key for real coaching on your answer.",
-            "content": [{"element": e, "present": e != "impact", "note": "Sample note."} for e in ("situation", "challenge", "decision", "impact", "relevance")],
+            "headline": "Add an API key for real coaching on your answer.",
+            "content": [{"element": e, "present": e != "impact", "note": DEMO_NOTES[e]} for e in ("situation", "challenge", "decision", "impact", "relevance")],
             "english": [],
             "delivery": f"{count} words. Target for the {'30-second' if mode == '30s' else '2-minute'} version is {lo} to {hi}.",
             "tighter": "",
@@ -191,7 +200,7 @@ def weekly_report(coach: dict, lang: P.Lang, now: float | None = None) -> dict:
             "audit": demo_audit(),
             "meta": stamp(),
             "output": {
-                "strengths": ["Sample: add an API key for a written review of your week."] if week else [],
+                "strengths": ["Add an API key for a written review of your week."] if week else [],
                 "weakAreas": [f"{w} ({n}x)" for w, n in top_weaknesses(coach["items"], now)],
                 "prepare": [],
                 "delivery30": "",
