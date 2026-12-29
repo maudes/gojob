@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Body, FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -32,6 +33,25 @@ app = FastAPI(title="Go Job", version=config.app_version(), docs_url="/api/docs"
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_UPLOAD = 8 * 1024 * 1024
+LOCAL_NAMES = {"localhost", "127.0.0.1", "::1"}
+
+
+# ---------- Only this computer's own pages ----------
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    """There is no sign-in, so the address is the lock. A request must be for a local host name (a web site can
+    point its own name at this computer), and a request from a page must come from the app's own page (any site
+    can otherwise make the browser post here). The web app passes the browser's host name on as x-forwarded-host."""
+    host = request.headers.get("host", "")
+    forwarded = request.headers.get("x-forwarded-host")
+    asked = forwarded or host
+    origin = request.headers.get("origin")
+    local = all(urlsplit(f"//{name}").hostname in LOCAL_NAMES for name in (host, asked))
+    if not local or (origin is not None and origin not in (f"http://{asked}", f"https://{asked}")):
+        return JSONResponse({"error": "Open the app at http://localhost on this computer."}, status_code=403)
+    return await call_next(request)
 
 
 # ---------- Errors: always {"error": "..."} like the first version ----------
