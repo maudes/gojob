@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "sh scripts/dev.sh",
-    "dev:web": "next dev -p 3210",
+    "dev:web": "next dev -H 127.0.0.1 -p 3210",
     "dev:api": "cd backend && uv run uvicorn gojob.api:app --host 127.0.0.1 --port 8000 --reload",
     "build": "next build",
     "start": "sh scripts/start.sh",

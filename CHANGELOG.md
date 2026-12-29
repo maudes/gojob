@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+- **Only this computer can use the app.** The web server now listens on `127.0.0.1` instead of every network interface, and the backend refuses requests for any other host name or sent by another site's page. Opening GoJob from a phone or another computer no longer works.
+
 ### Changed
 - **One button size.** Buttons, row drop-downs and the length switch are all 34px high.
 - **Interview coach.** What questions use is one line with a "Change" pop-up, the hint is a link, "Get feedback" says why it is unavailable, and practice history is a list that asks before deleting. Every drop-down has its own arrow with room around it. Fixed the coaching and weekly report boxes that the score card change had squeezed sideways.
